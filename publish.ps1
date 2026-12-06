@@ -131,7 +131,7 @@ if (-not (Test-Path -LiteralPath $keymaps)) {
 }
 
 $version = (Get-Item (Join-Path $out "Joruvo.exe")).VersionInfo.FileVersion
-if (-not $version) { $version = "0.6.0" }
+if (-not $version) { $version = "0.6.1" }
 $sizeMb = [Math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
 Write-Host "Published Joruvo $version ($sizeMb MB) -> $out" -ForegroundColor Green
 

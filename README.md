@@ -246,8 +246,8 @@ powershell -File .\publish.ps1 -FrameworkDependent -Configuration Debug
 iscc installer\Joruvo.iss
 ```
 
-发布目录为 `dist\Joruvo`，zip 为 `dist\Joruvo-0.6.0-win-x64.zip`，安装包输出到
-`dist\installer\Joruvo-0.6.0-setup.exe`。详细说明见 [依赖与发布](docs/依赖与发布.md)。
+发布目录为 `dist\Joruvo`，zip 为 `dist\Joruvo-0.6.1-win-x64.zip`，安装包输出到
+`dist\installer\Joruvo-0.6.1-setup.exe`。详细说明见 [依赖与发布](docs/依赖与发布.md)。
 
 ## 文档
 
