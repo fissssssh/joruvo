@@ -1,0 +1,821 @@
+<Window x:Class="Joruvo.App.DeviceManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Joruvo · 设备管理器"
+        Width="1080"
+        Height="720"
+        MinWidth="900"
+        MinHeight="620"
+        Background="{StaticResource CanvasGradientBrush}"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Loaded="OnLoaded"
+        SourceInitialized="OnSourceInitialized"
+        KeyDown="OnKeyDown">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="82" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="48" />
+        </Grid.RowDefinitions>
+
+        <!-- A single, quiet accent line gives the Fluent shell a deliberate top edge. -->
+        <Border Grid.RowSpan="4"
+                Height="1"
+                VerticalAlignment="Top"
+                Background="{StaticResource AccentLineBrush}"
+                Opacity="0.8" />
+
+        <!-- App bar -->
+        <Grid Grid.Row="0" Margin="30,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border Width="38"
+                    Height="38"
+                    CornerRadius="10"
+                    Background="{StaticResource AccentSoftBrush}"
+                    BorderBrush="{StaticResource AccentBorderBrush}"
+                    BorderThickness="1"
+                    VerticalAlignment="Center">
+                <Viewbox Width="19" Height="19">
+                    <Canvas Width="24" Height="24">
+                        <Border Canvas.Left="7" Canvas.Top="2"
+                                Width="10" Height="20"
+                                CornerRadius="3"
+                                BorderBrush="{StaticResource AccentBrush}"
+                                BorderThickness="1.6" />
+                        <Ellipse Canvas.Left="10.5" Canvas.Top="17.5"
+                                 Width="3" Height="3"
+                                 Fill="{StaticResource AccentBrush}" />
+                        <Path Data="M 2,8 A 8,8 0 0 0 2,18"
+                              Stroke="{StaticResource AccentBrush}"
+                              StrokeThickness="1.6"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Opacity="0.55" />
+                        <Path Data="M 21,8 A 8,8 0 0 1 21,18"
+                              Stroke="{StaticResource AccentBrush}"
+                              StrokeThickness="1.6"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Opacity="0.55" />
+                    </Canvas>
+                </Viewbox>
+            </Border>
+
+            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Joruvo" FontSize="17" FontWeight="SemiBold" />
+                <TextBlock Text="设备连接"
+                           Style="{StaticResource Caption}"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+                <Button x:Name="SettingsButton"
+                        Style="{StaticResource SecondaryButton}"
+                        Content="设置"
+                        Width="82"
+                        Click="OnSettingsClick"
+                        ToolTip="视频、音频与连接参数（F3）" />
+                <Button x:Name="RefreshButton"
+                        Style="{StaticResource SecondaryButton}"
+                        Content="重新扫描"
+                        Width="98"
+                        Margin="10,0,0,0"
+                        Click="OnRefreshClick"
+                        ToolTip="重新扫描设备（F5）" />
+                <Button x:Name="WirelessButton"
+                        Style="{StaticResource PrimaryButton}"
+                        Content="无线调试"
+                        Width="112"
+                        Margin="10,0,0,0"
+                        Click="OnWirelessClick"
+                        ToolTip="通过 Wi-Fi 连接或配对设备" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Inline error banner -->
+        <Border x:Name="Banner"
+                Grid.Row="1"
+                Visibility="Collapsed"
+                CornerRadius="10"
+                BorderThickness="1"
+                Margin="30,0,30,14"
+                Padding="14,11">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="BannerAccent"
+                        Width="4"
+                        CornerRadius="2"
+                        Background="{StaticResource WarningBrush}"
+                        Margin="0,1,0,1" />
+
+                <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="BannerTitle"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextBrush}" />
+                    <TextBlock x:Name="BannerDetail"
+                               Style="{StaticResource Caption}"
+                               Margin="0,3,0,0"
+                               MaxHeight="42"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Button x:Name="BannerAction"
+                            Style="{StaticResource GhostButton}"
+                            Content="重试"
+                            Click="OnBannerActionClick" />
+                    <Button x:Name="BannerDismiss"
+                            Style="{StaticResource GhostButton}"
+                            Content="关闭"
+                            Margin="2,0,0,0"
+                            Click="OnBannerDismissClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Welcome / empty state -->
+        <Grid x:Name="EmptyPanel" Grid.Row="2" Margin="30,4,30,24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.7*" />
+                <ColumnDefinition Width="18" />
+                <ColumnDefinition Width="0.8*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource HeroCard}" ClipToBounds="True">
+                <Grid>
+                    <Border Background="{StaticResource HeroGlowBrush}" IsHitTestVisible="False" />
+                    <Grid Margin="34,30,30,28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="18" Height="2" CornerRadius="1"
+                                        Background="{StaticResource AccentBrush}"
+                                        VerticalAlignment="Center" />
+                                <TextBlock Text="ANDROID DESKTOP"
+                                           Style="{StaticResource Eyebrow}"
+                                           Margin="8,0,0,0" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="EmptyTitle"
+                                       Text="正在检测设备…"
+                                       Style="{StaticResource HeroTitle}"
+                                       Margin="0,18,0,0"
+                                       MaxWidth="390"
+                                       HorizontalAlignment="Left" />
+                            <TextBlock x:Name="EmptySubtitle"
+                                       Text="正在通过 adb 扫描 USB 设备，请保持手机解锁并连接数据线。"
+                                       Style="{StaticResource BodyMuted}"
+                                       Margin="0,10,0,0"
+                                       MaxWidth="410"
+                                       HorizontalAlignment="Left" />
+
+                            <WrapPanel Margin="0,24,0,0">
+                                <Button x:Name="EmptyWirelessButton"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Content="无线调试"
+                                        Width="116"
+                                        Margin="0,0,10,8"
+                                        Click="OnWirelessClick" />
+                                <Button x:Name="EmptyRescanButton"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Content="重新扫描"
+                                        Width="112"
+                                        Margin="0,0,6,8"
+                                        Click="OnRefreshClick" />
+                                <Button x:Name="EmptyChooseAdbButton"
+                                        Style="{StaticResource GhostButton}"
+                                        Content="选择 adb.exe"
+                                        Visibility="Collapsed"
+                                        Margin="0,0,6,8"
+                                        Click="OnChooseAdbClick" />
+                            </WrapPanel>
+
+                            <Border Background="#80151F29"
+                                    BorderBrush="#3A4B5E"
+                                    BorderThickness="1"
+                                    CornerRadius="18"
+                                    Padding="10,5"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,24,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="6" Height="6"
+                                             Fill="{StaticResource AccentBrush}"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock x:Name="EmptyStatusText"
+                                               Style="{StaticResource Caption}"
+                                               Margin="7,0,0,0"
+                                               Text="正在扫描 USB 设备…" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Product illustration, built entirely from vectors so it stays crisp. -->
+                        <Grid Grid.Column="1"
+                              Width="210"
+                              Height="310"
+                              Margin="12,0,0,0"
+                              VerticalAlignment="Center"
+                              IsHitTestVisible="False">
+                            <Ellipse Width="208" Height="208"
+                                     Stroke="#245CC8FF"
+                                     StrokeThickness="1"
+                                     StrokeDashArray="2,5" />
+                            <Ellipse Width="164" Height="164"
+                                     Stroke="#185CC8FF"
+                                     StrokeThickness="1" />
+                            <Grid Width="112" Height="224" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border CornerRadius="25"
+                                        Background="#D90A1017"
+                                        BorderBrush="#4E6275"
+                                        BorderThickness="1.4">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="24" ShadowDepth="8"
+                                                          Direction="270" Opacity="0.55"
+                                                          Color="#000000" />
+                                    </Border.Effect>
+                                </Border>
+                                <Border CornerRadius="20"
+                                        Margin="5"
+                                        Background="#FF0F1A23"
+                                        BorderBrush="#FF2A4152"
+                                        BorderThickness="1">
+                                    <Grid ClipToBounds="True">
+                                        <Border Background="{StaticResource HeroGlowBrush}" Opacity="0.55" />
+                                        <StackPanel VerticalAlignment="Center" Margin="12,0">
+                                            <Border Width="18" Height="2" CornerRadius="1"
+                                                    Background="{StaticResource AccentBrush}"
+                                                    HorizontalAlignment="Center" />
+                                            <Border Height="7" CornerRadius="3"
+                                                    Background="#3A5CC8FF"
+                                                    Margin="0,12,0,0" />
+                                            <Border Height="7" CornerRadius="3"
+                                                    Background="#215CC8FF"
+                                                    Margin="0,6,0,0" />
+                                            <Border Height="7" CornerRadius="3"
+                                                    Background="#185CC8FF"
+                                                    Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Width="34" Height="5"
+                                        CornerRadius="3"
+                                        Background="#8E2A3C4B"
+                                        VerticalAlignment="Top"
+                                        Margin="0,10,0,0" />
+                            </Grid>
+                            <Border Background="#E60E171F"
+                                    BorderBrush="#3E5CC8FF"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="9,5"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    Margin="-8,0,0,86">
+                                <TextBlock Text="USB"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Border>
+                            <Border Background="#E60E171F"
+                                    BorderBrush="#3E8CF0B0"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="9,5"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Margin="0,76,-6,0">
+                                <TextBlock Text="WI-FI"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource LiveBrush}" />
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Connection playbook; information only, the hero owns the primary actions. -->
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Text="连接方式" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="三种方式，任选其一即可开始。"
+                           Style="{StaticResource Caption}"
+                           Margin="0,4,0,12" />
+
+                <Border Style="{StaticResource InfoCell}" Padding="14,13">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="28" Height="28" CornerRadius="8"
+                                Background="{StaticResource AccentSoftBrush}"
+                                VerticalAlignment="Top">
+                            <Viewbox Width="15" Height="15">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M 12,3 L 12,20 M 12,3 L 8.5,6.5 M 12,3 L 15.5,6.5 M 7,9 L 5,11 L 7,13 M 17,9 L 19,11 L 17,13"
+                                          Stroke="{StaticResource AccentBrush}"
+                                          StrokeThickness="1.8"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                            <TextBlock Text="USB 数据线" FontWeight="SemiBold" FontSize="12.5" />
+                            <TextBlock Text="最稳定，也用于首次授权。"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource InfoCell}" Padding="14,13" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="28" Height="28" CornerRadius="8"
+                                Background="{StaticResource LiveSoftBrush}"
+                                VerticalAlignment="Top">
+                            <Viewbox Width="15" Height="15">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M 3,9 A 13,13 0 0 1 21,9 M 6.5,12.5 A 8,8 0 0 1 17.5,12.5 M 10,16 A 3,3 0 0 1 14,16"
+                                          Stroke="{StaticResource LiveBrush}"
+                                          StrokeThickness="1.8"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" />
+                                    <Ellipse Canvas.Left="10.8" Canvas.Top="18.5" Width="2.4" Height="2.4"
+                                             Fill="{StaticResource LiveBrush}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="无线调试" FontWeight="SemiBold" FontSize="12.5" />
+                                <Border Style="{StaticResource Badge}"
+                                        Background="#1D2A2430"
+                                        Padding="6,1"
+                                        Margin="6,0,0,0">
+                                    <TextBlock Text="11+"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               FontSize="9"
+                                               Foreground="{StaticResource LiveBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="配对码直连，摆脱数据线。"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource InfoCell}" Padding="14,13" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="28" Height="28" CornerRadius="8"
+                                Background="{StaticResource KeymapSoftBrush}"
+                                VerticalAlignment="Top">
+                            <Viewbox Width="15" Height="15">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M 4,8 L 4,16 M 20,8 L 20,16 M 8,12 L 16,12 M 4,12 L 8,12 M 16,12 L 20,12"
+                                          Stroke="{StaticResource KeymapBrush}"
+                                          StrokeThickness="1.8"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" />
+                                    <Ellipse Canvas.Left="2.5" Canvas.Top="6.5" Width="3" Height="3"
+                                             Fill="{StaticResource KeymapBrush}" />
+                                    <Ellipse Canvas.Left="18.5" Canvas.Top="6.5" Width="3" Height="3"
+                                             Fill="{StaticResource KeymapBrush}" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                            <TextBlock Text="USB 转 Wi-Fi" FontWeight="SemiBold" FontSize="12.5" />
+                            <TextBlock Text="保持 USB，自动切到同一网络。"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="提示：首次连接需要在手机上确认调试授权。"
+                           Style="{StaticResource Caption}"
+                           Foreground="{StaticResource SubtleBrush}"
+                           TextWrapping="Wrap"
+                           Margin="2,14,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Device list + detail -->
+        <Grid x:Name="ContentPanel"
+              Grid.Row="2"
+              Margin="30,4,30,24"
+              Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="356" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="17,16,14,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="设备" Style="{StaticResource SectionTitle}" />
+                            <Border x:Name="DeviceCountBadge"
+                                    Style="{StaticResource Badge}"
+                                    Background="{StaticResource PanelRaisedBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1"
+                                    Margin="8,1,0,0">
+                                <TextBlock x:Name="DeviceCountText"
+                                           Text="0 个连接"
+                                           FontSize="10.5"
+                                           Foreground="{StaticResource MutedBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="5" Height="5" Fill="{StaticResource LiveBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="自动刷新"
+                                       Style="{StaticResource Caption}"
+                                       Margin="6,0,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <ListBox x:Name="DeviceList"
+                             Grid.Row="1"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Margin="8,2"
+                             Padding="0"
+                             HorizontalContentAlignment="Stretch"
+                             ItemContainerStyle="{StaticResource DeviceListItem}"
+                             SelectionChanged="OnDeviceSelectionChanged"
+                             MouseDoubleClick="OnDeviceDoubleClick"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Grid Width="26" Height="26" VerticalAlignment="Top" Margin="0,1,10,0">
+                                        <Border CornerRadius="8" Background="{StaticResource PanelRaisedBrush}" />
+                                        <Ellipse Width="6" Height="6"
+                                                 Fill="{Binding StatusForeground}"
+                                                 HorizontalAlignment="Right"
+                                                 VerticalAlignment="Top"
+                                                 Margin="0,3,3,0" />
+                                        <Viewbox Width="13" Height="13">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Data="M 8,3 L 16,3 L 16,21 L 8,21 Z M 11,18.5 L 13,18.5"
+                                                      Stroke="{StaticResource MutedBrush}"
+                                                      StrokeThickness="1.8"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Grid>
+
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding ModelText}"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding SerialText}"
+                                                   Style="{StaticResource Mono}"
+                                                   Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding DetailLine}"
+                                                   Style="{StaticResource Caption}"
+                                                   Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2"
+                                                HorizontalAlignment="Right"
+                                                Margin="10,0,0,0">
+                                        <Border Style="{StaticResource Badge}"
+                                                Background="{Binding KindBackground}"
+                                                HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding KindText}"
+                                                       FontSize="10"
+                                                       Foreground="{Binding KindForeground}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding StateText}"
+                                                   FontSize="10.5"
+                                                   Foreground="{Binding StatusForeground}"
+                                                   HorizontalAlignment="Right"
+                                                   Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Border Grid.Row="2"
+                            BorderBrush="{StaticResource DividerBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="17,9"
+                            Background="#0A1016">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource KeycapChip}" Padding="5,1">
+                                <TextBlock Text="↵" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                            </Border>
+                            <TextBlock Text="双击设备直接投屏"
+                                       Style="{StaticResource Caption}"
+                                       Margin="7,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <StackPanel x:Name="DetailEmpty"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                MaxWidth="360">
+                        <Border Width="58"
+                                Height="58"
+                                CornerRadius="17"
+                                Background="{StaticResource PanelRaisedBrush}"
+                                HorizontalAlignment="Center">
+                            <Viewbox Width="24" Height="24">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M 8,3 L 16,3 L 16,21 L 8,21 Z M 11,18.5 L 13,18.5"
+                                          Stroke="{StaticResource MutedBrush}"
+                                          StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <TextBlock Text="选择一台设备"
+                                   Style="{StaticResource SectionTitle}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,14,0,4" />
+                        <TextBlock Text="左侧列表会实时显示 USB 与无线连接的设备。"
+                                   Style="{StaticResource BodyMuted}"
+                                   TextAlignment="Center" />
+                    </StackPanel>
+
+                    <ScrollViewer x:Name="DetailScroll"
+                                  Visibility="Collapsed"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="DetailContent" Margin="26,22">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="当前设备"
+                                               Style="{StaticResource Eyebrow}"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="0,0,0,5" />
+                                    <TextBlock x:Name="DetailModel" Style="{StaticResource DetailTitle}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border x:Name="DetailKindBadge" Style="{StaticResource Badge}">
+                                            <TextBlock x:Name="DetailKindText" FontSize="10.5" />
+                                        </Border>
+                                        <Border x:Name="DetailStateBadge"
+                                                Style="{StaticResource Badge}"
+                                                Margin="6,0,0,0">
+                                            <TextBlock x:Name="DetailStateText" FontSize="10.5" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Button x:Name="DetailRefreshButton"
+                                        Grid.Column="1"
+                                        Style="{StaticResource GhostButton}"
+                                        Content="刷新信息"
+                                        VerticalAlignment="Top"
+                                        Click="OnDetailRefreshClick" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <TextBlock x:Name="DetailSerial"
+                                           Style="{StaticResource Mono}"
+                                           FontSize="12"
+                                           VerticalAlignment="Center" />
+                                <Button x:Name="CopySerialButton"
+                                        Style="{StaticResource LinkButton}"
+                                        Content="复制"
+                                        Margin="6,0,0,0"
+                                        Click="OnCopySerialClick" />
+                            </StackPanel>
+
+                            <Border Style="{StaticResource Divider}" Margin="0,16,0,14" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource InfoCell}" Margin="0,0,6,6">
+                                    <StackPanel>
+                                        <TextBlock Text="连接方式" Style="{StaticResource Caption}" />
+                                        <TextBlock x:Name="InfoConnection" Style="{StaticResource StrongValue}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource InfoCell}" Margin="6,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock Text="Android" Style="{StaticResource Caption}" />
+                                        <TextBlock x:Name="InfoAndroid" Style="{StaticResource StrongValue}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource InfoCell}" Margin="0,0,6,6">
+                                    <StackPanel>
+                                        <TextBlock Text="分辨率" Style="{StaticResource Caption}" />
+                                        <TextBlock x:Name="InfoResolution" Style="{StaticResource StrongValue}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource InfoCell}" Margin="6,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock Text="屏幕密度" Style="{StaticResource Caption}" />
+                                        <TextBlock x:Name="InfoDensity" Style="{StaticResource StrongValue}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource InfoCell}" Margin="0,0,6,0">
+                                    <StackPanel>
+                                        <TextBlock Text="型号" Style="{StaticResource Caption}" />
+                                        <TextBlock x:Name="InfoModel" Style="{StaticResource StrongValue}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource InfoCell}" Margin="6,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="制造商" Style="{StaticResource Caption}" />
+                                        <TextBlock x:Name="InfoManufacturer" Style="{StaticResource StrongValue}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Border Margin="0,16,0,0"
+                                    Background="{StaticResource AccentSoftBrush}"
+                                    BorderBrush="{StaticResource AccentBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="11"
+                                    Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="投屏设置"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextBrush}" />
+                                    <TextBlock x:Name="MirrorConfigText"
+                                               Style="{StaticResource Caption}"
+                                               Margin="0,4,0,0"
+                                               TextWrapping="Wrap" />
+                                    <Button x:Name="StartMirrorButton"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Content="开始投屏"
+                                            Height="44"
+                                            FontSize="14"
+                                            Margin="0,12,0,0"
+                                            HorizontalAlignment="Stretch"
+                                            Click="OnStartMirrorClick" />
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Margin="0,9,0,0">
+                                <!-- Three columns are intentional: DeviceManagerWindow code assigns
+                                     Grid.Column/ColumnSpan so either action can occupy the full row. -->
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="9" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="WifiButton"
+                                        Grid.Column="0"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Content="通过 Wi-Fi 连接"
+                                        Click="OnWirelessClick" />
+                                <Button x:Name="DisconnectButton"
+                                        Grid.Column="2"
+                                        Style="{StaticResource DangerButton}"
+                                        Content="断开无线连接"
+                                        Click="OnDisconnectClick" />
+                            </Grid>
+
+                            <TextBlock Text="投屏参数可在设置中修改（F3）；窗口会随手机旋转自动适配比例。"
+                                       Style="{StaticResource Caption}"
+                                       Foreground="{StaticResource SubtleBrush}"
+                                       Margin="0,9,0,0"
+                                       TextWrapping="Wrap" />
+
+                            <Border x:Name="DetailHintCard"
+                                    Margin="0,14,0,0"
+                                    CornerRadius="9"
+                                    BorderThickness="1"
+                                    Padding="13,11"
+                                    Background="{StaticResource InfoSoftBrush}"
+                                    BorderBrush="#164E63">
+                                <StackPanel>
+                                    <TextBlock x:Name="DetailHintTitle"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock x:Name="DetailHintText"
+                                               Style="{StaticResource BodyMuted}"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <Border Grid.Row="3"
+                Background="{StaticResource BgDeepBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="30,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="AdbStateDot"
+                             Width="6"
+                             Height="6"
+                             Fill="{StaticResource MutedBrush}"
+                             VerticalAlignment="Center" />
+                    <TextBlock x:Name="AdbStatusText"
+                               Style="{StaticResource Caption}"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               Text="正在检查 adb…" />
+                    <Button x:Name="ChooseAdbButton"
+                            Style="{StaticResource LinkButton}"
+                            Content="选择 adb.exe"
+                            Margin="4,0,0,0"
+                            Click="OnChooseAdbClick" />
+                    <Button x:Name="DependencyButton"
+                            Style="{StaticResource LinkButton}"
+                            Content="依赖…"
+                            Margin="2,0,0,0"
+                            ToolTip="检查或自动下载 adb / FFmpeg / scrcpy-server（不会安装到系统）"
+                            Click="OnDependenciesClick" />
+                </StackPanel>
+                <TextBlock x:Name="ScanStatusText"
+                           Style="{StaticResource Caption}"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Text="F5 刷新 · Enter 投屏 · F3 设置" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

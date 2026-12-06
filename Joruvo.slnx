@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Joruvo.App/Joruvo.App.csproj" />
+    <Project Path="src/Joruvo.Cli/Joruvo.Cli.csproj" />
+    <Project Path="src/Joruvo.Core/Joruvo.Core.csproj" />
+    <Project Path="src/Joruvo.Input/Joruvo.Input.csproj" />
+    <Project Path="src/Joruvo.Keymap/Joruvo.Keymap.csproj" />
+    <Project Path="src/Joruvo.Media/Joruvo.Media.csproj" />
+    <Project Path="src/Joruvo.Probe/Joruvo.Probe.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Joruvo.App.Tests/Joruvo.App.Tests.csproj" />
+    <Project Path="tests/Joruvo.Core.Tests/Joruvo.Core.Tests.csproj" />
+    <Project Path="tests/Joruvo.Keymap.Tests/Joruvo.Keymap.Tests.csproj" />
+    <Project Path="tests/Joruvo.Media.Tests/Joruvo.Media.Tests.csproj" />
+  </Folder>
+</Solution>

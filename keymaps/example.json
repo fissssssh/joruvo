@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "name": "示例配置",
+  "match": { "package": "com.example.app" },
+  "priority": 10,
+  "canvas": { "mode": "normalized", "orientation": "landscape" },
+  "switchKey": "F12",
+  "description": "基础示例：鼠标映射、相对视角、点按/按住/连点、滑动、宏与 when 条件。坐标按 16:9 画面估算，请按实际界面微调。",
+  "mouse": {
+    "left": {
+      "type": "tap",
+      "at": [0.88, 0.72],
+      "duration": 40,
+      "hold": true
+    },
+    "wheel": {
+      "type": "wheel",
+      "dy": -1.0
+    }
+  },
+  "bindings": [
+    {
+      "key": "F8",
+      "type": "fps",
+      "name": "相对视角",
+      "description": "按 F8 进入/退出视角模式；at 是相机中心（也是键帽位置），radius 是视角范围。",
+      "mode": "toggle",
+      "at": [0.50, 0.50],
+      "radius": [0.20, 0.26],
+      "lookMode": "recenter",
+      "sensitivity": 1.0,
+      "cursorAt": [0.50, 0.50]
+    },
+    { "key": "KeyW", "type": "swipe", "from": [0.12, 0.78], "to": [0.12, 0.66], "duration": 100, "hold": true },
+    { "key": "KeyS", "type": "swipe", "from": [0.12, 0.78], "to": [0.12, 0.90], "duration": 100, "hold": true },
+    { "key": "KeyA", "type": "swipe", "from": [0.12, 0.78], "to": [0.04, 0.78], "duration": 100, "hold": true },
+    { "key": "KeyD", "type": "swipe", "from": [0.12, 0.78], "to": [0.20, 0.78], "duration": 100, "hold": true },
+
+    { "key": "Space", "type": "tap", "at": [0.91, 0.82], "duration": 50 },
+    { "key": "KeyC", "type": "longPress", "at": [0.83, 0.88], "duration": 650 },
+    { "key": "KeyR", "type": "tap", "at": [0.80, 0.78], "duration": 80 },
+    { "key": "KeyQ", "type": "tap", "at": [0.70, 0.30], "duration": 50 },
+    { "key": "KeyE", "type": "tap", "at": [0.70, 0.20], "duration": 50 },
+
+    { "key": "Digit1", "type": "tap", "at": [0.93, 0.95], "duration": 50 },
+    { "key": "Digit2", "type": "tap", "at": [0.85, 0.95], "duration": 50 },
+    { "key": "Tab", "type": "tap", "at": [0.95, 0.10], "duration": 50 },
+    { "key": "KeyM", "type": "tap", "at": [0.05, 0.10], "duration": 50 },
+    { "key": "KeyB", "type": "tap", "at": [0.90, 0.58], "duration": 50 },
+
+    {
+      "key": "KeyX",
+      "type": "macro",
+      "description": "示例宏：点按 → 等待 → 长按",
+      "steps": [
+        { "type": "tap", "at": [0.78, 0.35], "duration": 60 },
+        { "wait": 120 },
+        { "type": "longPress", "at": [0.72, 0.42], "duration": 650 }
+      ]
+    },
+
+    {
+      "key": "KeyT",
+      "type": "tap",
+      "at": [0.30, 0.90],
+      "duration": 40,
+      "repeat": true,
+      "interval": 90,
+      "description": "按住 T 连续点按"
+    },
+    {
+      "key": "KeyF",
+      "type": "tap",
+      "at": [0.64, 0.58],
+      "duration": 50,
+      "when": "shift",
+      "description": "Shift+F 使用另一个落点（when 条件示例；写在无条件 F 之前）"
+    },
+    {
+      "key": "KeyF",
+      "type": "tap",
+      "at": [0.62, 0.55],
+      "duration": 50,
+      "description": "F 默认落点"
+    }
+  ]
+}

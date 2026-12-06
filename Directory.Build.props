@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The Roslyn build server uses named pipes, which are unavailable in this sandbox. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <!-- Offline builds cannot reach api.nuget.org for the vulnerability feed. -->
+    <NuGetAudit>false</NuGetAudit>
+    <!-- Keep NuGet's native-heavy package cache inside the repo so builds work on
+         locked-down machines where %USERPROFILE%\.nuget is read-only. -->
+    <RestorePackagesPath>$(MSBuildThisFileDirectory).packages\</RestorePackagesPath>
+  </PropertyGroup>
+</Project>

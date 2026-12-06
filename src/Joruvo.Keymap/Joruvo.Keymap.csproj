@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Joruvo.Core\Joruvo.Core.csproj" />
+    <ProjectReference Include="..\Joruvo.Input\Joruvo.Input.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,9 @@
+packages:
+  - '.'
+
+# pnpm 10+ reads project settings from this file instead of package.json.
+# esbuild ships its platform binary as an optional dependency; its postinstall
+# script only validates it, so the build works without running it.
+onlyBuiltDependencies:
+  - esbuild
+strictDepBuilds: false

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "name": "按钮示例",
+  "match": { "package": "com.example.app" },
+  "priority": 9,
+  "canvas": { "mode": "normalized", "orientation": "landscape" },
+  "switchKey": "F12",
+  "description": "按钮模型示例：圆形摇杆、相对视角、点按并切换视角、组合按住、按住、双击、拖动视角、多击、停留后滑动。坐标按 16:9 画面估算，请按实际界面微调。",
+  "randomOffset": true,
+  "randomOffsetPixels": 4,
+  "bindings": [
+    {
+      "id": "move",
+      "name": "方向摇杆",
+      "comment": "四方向键共用一根手指；radius 是短边归一化的圆半径，strength 是移动距离（半径倍数），smoothing 让方向变化更平滑",
+      "type": "joystick",
+      "at": [0.13, 0.78],
+      "radius": 0.10,
+      "strength": 1.0,
+      "boostKey": "LeftShift",
+      "smoothing": 30,
+      "directions": { "up": "KeyW", "down": "KeyS", "left": "KeyA", "right": "KeyD" }
+    },
+    {
+      "id": "look",
+      "name": "相对视角",
+      "comment": "at 是相机中心，也是键帽位置；radius 是视角范围（X/Y 椭圆）",
+      "type": "fps",
+      "key": "F8",
+      "mode": "toggle",
+      "at": [0.50, 0.50],
+      "radius": [0.20, 0.26],
+      "lookMode": "recenter",
+      "sensitivity": 1.0,
+      "cursorAt": [0.50, 0.50]
+    },
+    {
+      "id": "toggle",
+      "name": "点按并切换视角",
+      "comment": "先完成一次点按，再切换视角；退出时光标落到 cursorAt",
+      "type": "tapToggle",
+      "key": "Tab",
+      "at": [0.95, 0.10],
+      "cursorAt": [0.95, 0.10],
+      "box": [0.07, 0.055]
+    },
+    {
+      "id": "hold-look",
+      "name": "组合按住",
+      "comment": "视角模式下按住左键，同时用鼠标转动视角",
+      "type": "fire",
+      "key": "MouseLeft",
+      "at": [0.88, 0.72],
+      "box": [0.085, 0.06]
+    },
+    {
+      "id": "hold",
+      "name": "按住",
+      "type": "tap",
+      "key": "KeyC",
+      "at": [0.83, 0.88],
+      "hold": true,
+      "box": [0.07, 0.055]
+    },
+    {
+      "id": "double-tap",
+      "name": "双击",
+      "type": "doubleTap",
+      "key": "KeyV",
+      "at": [0.80, 0.88],
+      "duration": 50,
+      "interval": 70,
+      "box": [0.07, 0.055]
+    },
+    {
+      "id": "drag-look",
+      "name": "拖动视角",
+      "type": "lookPad",
+      "key": "KeyX",
+      "at": [0.62, 0.55],
+      "radius": [0.10, 0.10]
+    },
+    {
+      "id": "triple-tap",
+      "name": "三连击",
+      "type": "multiTap",
+      "key": "KeyR",
+      "at": [0.72, 0.88],
+      "count": 3,
+      "interval": 60,
+      "duration": 40,
+      "box": [0.07, 0.055]
+    },
+    {
+      "id": "hold-swipe",
+      "name": "停留后滑动",
+      "comment": "按下停留 250ms，再向右上滑动 120ms",
+      "type": "swipe",
+      "key": "KeyQ",
+      "from": [0.20, 0.30],
+      "to": [0.28, 0.20],
+      "holdDuration": 250,
+      "duration": 120
+    }
+  ]
+}

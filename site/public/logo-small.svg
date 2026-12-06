@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Joruvo">
+  <title>Joruvo</title>
+  <rect width="128" height="128" rx="28" fill="#0B0E12"/>
+  <path d="M64 24V104" stroke="#5CC8FF" stroke-width="4" stroke-linecap="round" opacity="0.38"/>
+  <rect x="18" y="28" width="36" height="72" rx="11" fill="none" stroke="#5CC8FF" stroke-width="7.5" opacity="0.55"/>
+  <rect x="74" y="28" width="36" height="72" rx="11" fill="none" stroke="#5CC8FF" stroke-width="7.5"/>
+</svg>

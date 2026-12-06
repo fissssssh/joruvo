@@ -1,0 +1,43 @@
+Joruvo
+Copyright (C) 2026 The Joruvo Project
+
+Joruvo is licensed under the GNU Affero General Public License, version 3
+(AGPL-3.0). The full text is in the LICENSE file.
+
+The AGPL-3.0 covers the original Joruvo source code. Third-party components
+keep their own licenses, listed below.
+
+Trademark: the Joruvo name and logo are not licensed under the AGPL-3.0.
+See TRADEMARK.md.
+
+Contributions: accepted under the Contributor License Agreement in CLA.md.
+
+--------------------------------------------------------------------------
+Third-party components
+--------------------------------------------------------------------------
+
+This product includes software developed by Genymobile and Romain Vimont
+(scrcpy, https://github.com/Genymobile/scrcpy), licensed under the Apache
+License, Version 2.0.
+
+The file tools/scrcpy-server.jar is an unmodified build of scrcpy v5.0.1
+and is redistributed under the Apache License, Version 2.0.
+
+Android Debug Bridge (adb) is part of the Android SDK Platform-Tools and is
+licensed under the Apache License, Version 2.0. It is not bundled in this
+repository; the application can download the official platform-tools archive
+from Google into the current user's profile at runtime. The release script may
+also copy an existing platform-tools installation into a published folder.
+
+This product includes FFmpeg (https://ffmpeg.org) built as shared libraries
+under the GNU Lesser General Public License, version 2.1 or later. The FFmpeg
+DLLs are not bundled in this repository; the application can download the
+official LGPL shared build from the BtbN FFmpeg-Builds release into the current
+user's profile at runtime. Users may replace those DLLs with their own build.
+FFmpeg is used unmodified; its source code is available from
+https://ffmpeg.org/download.html and https://github.com/BtbN/FFmpeg-Builds.
+See tools/ffmpeg/LICENSE.txt for the license text.
+
+This product uses FFmpeg.AutoGen (MIT), Vortice.Direct3D11 / Vortice.DXGI /
+Vortice.Direct3D9 (MIT), SharpGen.Runtime (MIT) and NAudio.Wasapi / NAudio.Core
+(MIT) for WASAPI audio output.

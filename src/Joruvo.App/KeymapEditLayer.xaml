@@ -1,0 +1,991 @@
+<UserControl x:Class="Joruvo.App.KeymapEditLayer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Joruvo.App"
+             Focusable="True"
+             Background="Transparent"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             Loaded="OnLoaded"
+             SizeChanged="OnSizeChanged"
+             IsVisibleChanged="OnIsVisibleChanged"
+             PreviewKeyDown="OnPreviewKeyDown"
+             PreviewMouseDown="OnPreviewMouseDown">
+    <UserControl.Resources>
+        <!-- The shared Input style is a little tall for a dense property inspector. -->
+        <Style x:Key="InspectorInput" TargetType="TextBox" BasedOn="{StaticResource Input}">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="InspectorSection" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource SubtleBrush}" />
+            <Setter Property="Margin" Value="0,16,0,7" />
+        </Style>
+
+        <Style x:Key="InspectorLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+
+        <!-- Two columns fit exactly inside the 216 px object panel. -->
+        <Style x:Key="AddTypeButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+            <Setter Property="Width" Value="58" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,4,4" />
+            <Setter Property="ToolTipService.ShowDuration" Value="20000" />
+        </Style>
+
+        <Style x:Key="EditorBindingItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="7,6" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Chrome"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" ClipToBounds="True" Background="Transparent">
+        <!-- The live video stays visible; the scrim is enough to separate UI from content. -->
+        <Border x:Name="EditScrim" Background="#5205080C" IsHitTestVisible="False" />
+
+        <Canvas x:Name="EditCanvas"
+                Background="Transparent"
+                ClipToBounds="True"
+                MouseLeftButtonDown="OnCanvasMouseDown"
+                MouseMove="OnCanvasMouseMove"
+                MouseLeftButtonUp="OnCanvasMouseUp"
+                LostMouseCapture="OnCanvasLostCapture"
+                ContextMenuOpening="OnCanvasContextMenuOpening" />
+
+        <!-- Editor command bar: identity, object count and the only persistent actions. -->
+        <Border x:Name="Toolbar"
+                Background="#FA0A0F16"
+                BorderBrush="#4A3E4B5C"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="12,9"
+                Margin="14,12,14,0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Top">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="32"
+                            Height="32"
+                            CornerRadius="8"
+                            Background="{StaticResource KeymapSoftBrush}"
+                            BorderBrush="#5A4A3A5C"
+                            BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <Viewbox Width="16" Height="16">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="M 3,7 L 21,7 L 21,17 L 3,17 Z M 7,11 L 7,13 M 11,11 L 11,13 M 15,11 L 15,13 M 7,15 L 11,15"
+                                      Stroke="{StaticResource KeymapBrush}"
+                                      StrokeThickness="1.6"
+                                      StrokeLineJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="键位编辑"
+                                       FontSize="14.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Border Background="{StaticResource KeymapSoftBrush}"
+                                    BorderBrush="#5A4A3A5C"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="5,1"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="EDIT MODE"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="8"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource KeymapBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <TextBlock x:Name="ProfileText"
+                                       Style="{StaticResource Caption}"
+                                       MaxWidth="360"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                            <Border x:Name="DirtyBadge"
+                                    Background="#332A3646"
+                                    BorderBrush="#2E3E4B5C"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="DirtyText"
+                                           Text="已保存"
+                                           FontSize="10.5"
+                                           Foreground="{StaticResource MutedBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Button x:Name="ObjectsToggleButton"
+                            Style="{StaticResource GhostButton}"
+                            Content="对象"
+                            Height="30"
+                            Padding="9,0"
+                            Click="OnToggleObjectsClick"
+                            ToolTip="显示 / 隐藏对象与添加面板" />
+                    <Button x:Name="InspectorToggleButton"
+                            Style="{StaticResource GhostButton}"
+                            Content="属性"
+                            Height="30"
+                            Padding="9,0"
+                            Margin="2,0,0,0"
+                            Click="OnToggleInspectorClick"
+                            ToolTip="显示 / 隐藏属性检查器" />
+                    <Border Width="1"
+                            Height="18"
+                            Background="{StaticResource DividerBrush}"
+                            Margin="9,0" />
+                    <Button Content="另存为…"
+                            Style="{StaticResource GhostButton}"
+                            Height="30"
+                            Padding="9,0"
+                            Click="OnSaveAsClick"
+                            ToolTip="把工作副本另存为新的 JSON 文件（Ctrl+Shift+S）" />
+                    <Button Content="取消"
+                            Style="{StaticResource GhostButton}"
+                            Height="30"
+                            Padding="9,0"
+                            Margin="2,0,0,0"
+                            Click="OnCancelClick"
+                            ToolTip="放弃未保存的工作副本并退出编辑（Esc 会询问）" />
+                    <Button Content="保存并应用"
+                            Style="{StaticResource PrimaryButton}"
+                            Height="30"
+                            Padding="12,0"
+                            Margin="6,0,0,0"
+                            Click="OnSaveClick"
+                            ToolTip="把工作副本写回 JSON 并立即应用到当前投屏（Ctrl+S）" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Object library + quick-add palette. -->
+        <Border x:Name="LeftPanel"
+                Width="216"
+                Background="#FF0A0F16"
+                BorderBrush="#4A3E4B5C"
+                BorderThickness="1"
+                CornerRadius="11"
+                Margin="14,78,0,56"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Stretch">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Margin="13,12,11,0">
+                    <TextBlock Text="添加键位"
+                               FontSize="12"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="选择类型"
+                               Style="{StaticResource Caption}"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center" />
+                </Grid>
+                <StackPanel Grid.Row="1" Margin="13,0,8,9">
+                    <TextBlock Text="在画面中心创建，随后录制触发键。"
+                               Style="{StaticResource Caption}"
+                               Foreground="{StaticResource SubtleBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,9" />
+                    <WrapPanel>
+                        <Button Content="点击" Tag="tap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="单击：最常用的触摸点" />
+                        <Button Content="长按" Tag="longPress" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="按住指定时间后抬起" />
+                        <Button Content="双击" Tag="doubleTap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="双击屏幕位置" />
+                        <Button Content="连点" Tag="multiTap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="连续点击多次" />
+                        <Button Content="滑动" Tag="swipe" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="从起点滑到终点" />
+                        <Button Content="摇杆" Tag="joystick" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="WASD 虚拟摇杆" />
+                        <Button Content="开火" Tag="fire" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="FPS 模式中的开火 + 视角" />
+                        <Button Content="小眼睛" Tag="lookPad" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="按住后鼠标相对移动视角" />
+                        <Button Content="FPS" Tag="fps" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="进入 / 退出 FPS 视角模式" />
+                        <Button Content="背包" Tag="tapToggle" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="先点击再切换 FPS" />
+                        <Button Content="滚轮" Tag="wheel" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="在指定位置滚动" />
+                        <Button Content="宏" Tag="macro" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="执行一组输入步骤" />
+                    </WrapPanel>
+                </StackPanel>
+
+                <Grid Grid.Row="2" Margin="9,0,7,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Margin="4,0,4,6">
+                        <TextBlock Text="键位对象"
+                                   FontSize="12"
+                                   FontWeight="SemiBold" />
+                        <Border Background="{StaticResource PanelRaisedBrush}"
+                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="6,1"
+                                HorizontalAlignment="Right">
+                            <TextBlock x:Name="BindingCountText"
+                                       Text="0"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="10"
+                                       Foreground="{StaticResource MutedBrush}" />
+                        </Border>
+                    </Grid>
+
+                    <ListBox x:Name="BindingList"
+                             Grid.Row="1"
+                             AutomationProperties.Name="键位对象列表"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0"
+                             HorizontalContentAlignment="Stretch"
+                             ItemContainerStyle="{StaticResource EditorBindingItem}"
+                             SelectionChanged="OnBindingListSelectionChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="3"
+                                            CornerRadius="2"
+                                            Background="{Binding Accent}"
+                                            Margin="0,1,0,1" />
+                                    <StackPanel Grid.Column="1" Margin="8,0,6,0">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Meta}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="10.5"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <Border Grid.Column="2"
+                                            Style="{StaticResource KeycapChip}"
+                                            Padding="5,1"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Caption}"
+                                                   Style="{StaticResource KeycapLabel}"
+                                                   FontSize="9" />
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel x:Name="BindingListEmpty"
+                                Grid.Row="1"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Margin="10,0">
+                        <TextBlock Text="还没有键位对象"
+                                   Style="{StaticResource Caption}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="从上方选择类型开始"
+                                   Style="{StaticResource Caption}"
+                                   Foreground="{StaticResource SubtleBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,3,0,0" />
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Row="3"
+                        BorderBrush="{StaticResource DividerBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="13,8"
+                        Background="#42070B10"
+                        CornerRadius="0,0,11,11">
+                    <Grid>
+                        <TextBlock Text="双击画布可快速新增"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="10.5"
+                                   Foreground="{StaticResource SubtleBrush}" />
+                        <TextBlock x:Name="CanvasSizeText"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="9.5"
+                                   Foreground="{StaticResource SubtleBrush}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Persistent property inspector. -->
+        <Border x:Name="InspectorPanel"
+                Width="360"
+                Background="#FF0A0F16"
+                BorderBrush="#4A3E4B5C"
+                BorderThickness="1"
+                CornerRadius="11"
+                Margin="0,78,14,56"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Stretch">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Margin="14,11,9,9">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="3"
+                                Height="15"
+                                CornerRadius="2"
+                                Background="{StaticResource KeymapBrush}" />
+                        <TextBlock Text="属性检查器"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Margin="8,0,0,0" />
+                    </StackPanel>
+                    <Button x:Name="InspectorCloseButton"
+                            Content="收起"
+                            Style="{StaticResource GhostButton}"
+                            Height="24"
+                            Padding="7,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Click="OnInspectorCloseClick"
+                            ToolTip="收起属性检查器；可从顶部“属性”重新打开" />
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <ScrollViewer x:Name="InspectorScroll"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="InspectorForm" Margin="14,0,12,12">
+                            <ComboBox x:Name="BindingCombo"
+                                      Style="{StaticResource DarkComboBox}"
+                                      Visibility="Collapsed"
+                                      SelectionChanged="OnBindingComboChanged" />
+
+                            <Border Background="{StaticResource PanelRaisedBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="11,9">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="当前对象"
+                                                   Style="{StaticResource Caption}"
+                                                   Foreground="{StaticResource SubtleBrush}" />
+                                        <TextBlock x:Name="InspectorTitle"
+                                                   Text="未选择"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,3,0,0" />
+                                        <TextBlock x:Name="InspectorSubtitle"
+                                                   Style="{StaticResource Caption}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <Border x:Name="InspectorTypeBadge"
+                                            Grid.Column="1"
+                                            Background="{StaticResource KeymapSoftBrush}"
+                                            BorderBrush="#5A4A3A5C"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="InspectorTypeText"
+                                                   Text="—"
+                                                   FontSize="10"
+                                                   Foreground="{StaticResource KeymapBrush}" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Text="基础" Style="{StaticResource InspectorSection}" Margin="0,13,0,7" />
+
+                            <TextBlock Text="动作类型" Style="{StaticResource InspectorLabel}" />
+                            <ComboBox x:Name="TypeCombo"
+                                      AutomationProperties.Name="动作类型"
+                                      Style="{StaticResource DarkComboBox}"
+                                      Height="32"
+                                      DisplayMemberPath="Label"
+                                      SelectionChanged="OnTypeComboChanged" />
+                            <TextBlock x:Name="TypeText"
+                                       Style="{StaticResource Caption}"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="10"
+                                       Margin="0,4,0,0" />
+                            <TextBlock x:Name="TypeHint"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,0" />
+
+                            <TextBlock Text="显示名称" Style="{StaticResource InspectorLabel}" Margin="0,10,0,4" />
+                            <TextBox x:Name="NameBox" Style="{StaticResource InspectorInput}" />
+
+                            <TextBlock Text="注释" Style="{StaticResource InspectorLabel}" Margin="0,8,0,4" />
+                            <TextBox x:Name="CommentBox" Style="{StaticResource Input}" Height="42"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Padding="8,4" />
+
+                            <StackPanel x:Name="TriggerRow">
+                                <TextBlock Text="触发键"
+                                           Style="{StaticResource InspectorLabel}"
+                                           Margin="0,9,0,4" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <local:KeyPicker x:Name="KeyBox" Filter="all" />
+                                    <Button x:Name="CaptureKeyButton"
+                                            Grid.Column="1"
+                                            Content="录制"
+                                            Width="52"
+                                            Height="28"
+                                            Margin="6,0,0,0"
+                                            Style="{StaticResource GhostButton}"
+                                            Click="OnCaptureKeyClick"
+                                            ToolTip="点击后按键盘键或鼠标键；已有按钮 Esc 退出录制，新添加的按钮 Esc 删除" />
+                                </Grid>
+                                <TextBlock Text="Esc / Delete 等保留键不可选；也可以直接从下拉框选择。"
+                                           Style="{StaticResource Caption}"
+                                           Foreground="{StaticResource SubtleBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="TriggerConflictText"
+                                       Foreground="{StaticResource DangerBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       Margin="0,4,0,0" />
+
+                            <TextBlock x:Name="PositionSectionTitle"
+                                       Text="位置与尺寸"
+                                       Style="{StaticResource InspectorSection}" />
+                            <Grid x:Name="PositionRow" Margin="0,0,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="位置 X（0–1）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="AtXBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="位置 Y（0–1）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="AtYBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="BoxRow" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="显示宽（box）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="BoxWBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="显示高（box）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="BoxHBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="GeometryHint"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource SubtleBrush}"
+                                       Margin="0,4,0,0" />
+
+                            <TextBlock x:Name="SpecialTitle"
+                                       Text="行为与类型"
+                                       Style="{StaticResource InspectorSection}" />
+
+                            <Grid x:Name="HoldRow" Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="按住直到松开" Style="{StaticResource Caption}" FontSize="12" />
+                                    <TextBlock Text="按下后保持触摸，松手才抬起；关闭时按持续时间自动抬起。"
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="HoldToggle"
+                                          AutomationProperties.Name="按住直到松开"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitch}"
+                                          VerticalAlignment="Center"
+                                          Checked="OnHoldToggleChanged"
+                                          Unchecked="OnHoldToggleChanged" />
+                            </Grid>
+
+                            <Grid x:Name="RepeatRow" Margin="0,10,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="按住连发" Style="{StaticResource Caption}" FontSize="12" />
+                                    <TextBlock Text="按住时按间隔重复点击，适合射击或持续交互。"
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="RepeatToggle"
+                                          AutomationProperties.Name="按住连发"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitch}"
+                                          VerticalAlignment="Center"
+                                          Checked="OnRepeatToggleChanged"
+                                          Unchecked="OnRepeatToggleChanged" />
+                            </Grid>
+
+                            <Grid x:Name="CursorAtRow" Visibility="Collapsed" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="鼠标出现 X（tapToggle / FPS）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="CursorAtXBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="鼠标出现 Y（tapToggle / FPS）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="CursorAtYBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="CursorAtHint"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       Foreground="{StaticResource SubtleBrush}"
+                                       Margin="0,4,0,0" />
+
+                            <Grid x:Name="FromRow" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="起点 X（swipe）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="FromXBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="起点 Y（swipe）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="FromYBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="ToRow" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="终点 X（swipe）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="ToXBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="终点 Y（swipe）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="ToYBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="HoldDurationRow" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="按下停留 ms（0 或空 = 直接滑动）" Style="{StaticResource InspectorLabel}" TextWrapping="Wrap" />
+                                    <TextBox x:Name="HoldDurationBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="RadiusRow" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="半径 X（lookPad / FPS）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="RadiusXBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="半径 Y（lookPad / FPS）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="RadiusYBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="LookHint"
+                                       Visibility="Collapsed"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource SubtleBrush}"
+                                       Margin="0,4,0,0" />
+
+                            <StackPanel x:Name="JoystickOptionsPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                                <TextBlock Text="半径（圆；按视频短边归一化）" Style="{StaticResource InspectorLabel}" />
+                                <TextBox x:Name="JoystickRadiusBox" Style="{StaticResource InspectorInput}" />
+                                <TextBlock Text="移动距离（半径倍数，1 = 一个半径）" Style="{StaticResource InspectorLabel}" Margin="0,8,0,4" />
+                                <TextBox x:Name="StrengthBox" Style="{StaticResource InspectorInput}" />
+                                <TextBlock Text="BoostKey（与上方向同按时上移 ×2；留空 = 关闭，仅键盘）"
+                                           Style="{StaticResource InspectorLabel}" Margin="0,8,0,4" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <local:KeyPicker x:Name="BoostKeyBox" Filter="keyboard" />
+                                    <Button x:Name="CaptureBoostKeyButton"
+                                            Grid.Column="1"
+                                            Content="录制"
+                                            Width="52"
+                                            Height="28"
+                                            Margin="6,0,0,0"
+                                            Style="{StaticResource GhostButton}"
+                                            Click="OnCaptureBoostKeyClick"
+                                            ToolTip="录制 Boost 键（仅键盘；Esc 取消）" />
+                                </Grid>
+
+                                <TextBlock Text="方向键（仅键盘；上/下/左/右可分别录制）"
+                                           Style="{StaticResource InspectorLabel}" Margin="0,10,0,4" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="上" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                    <local:KeyPicker x:Name="DirectionUpBox" Grid.Column="1" Filter="keyboard" />
+                                    <Button x:Name="CaptureDirectionUpButton" Grid.Column="2" Tag="up" Content="录制"
+                                            Width="52" Height="28" Margin="6,0,0,0" Style="{StaticResource GhostButton}"
+                                            Click="OnCaptureDirectionClick" ToolTip="录制“上”方向键（Esc 取消）" />
+                                </Grid>
+                                <Grid Margin="0,5,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="下" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                    <local:KeyPicker x:Name="DirectionDownBox" Grid.Column="1" Filter="keyboard" />
+                                    <Button x:Name="CaptureDirectionDownButton" Grid.Column="2" Tag="down" Content="录制"
+                                            Width="52" Height="28" Margin="6,0,0,0" Style="{StaticResource GhostButton}"
+                                            Click="OnCaptureDirectionClick" ToolTip="录制“下”方向键（Esc 取消）" />
+                                </Grid>
+                                <Grid Margin="0,5,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="左" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                    <local:KeyPicker x:Name="DirectionLeftBox" Grid.Column="1" Filter="keyboard" />
+                                    <Button x:Name="CaptureDirectionLeftButton" Grid.Column="2" Tag="left" Content="录制"
+                                            Width="52" Height="28" Margin="6,0,0,0" Style="{StaticResource GhostButton}"
+                                            Click="OnCaptureDirectionClick" ToolTip="录制“左”方向键（Esc 取消）" />
+                                </Grid>
+                                <Grid Margin="0,5,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="右" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                    <local:KeyPicker x:Name="DirectionRightBox" Grid.Column="1" Filter="keyboard" />
+                                    <Button x:Name="CaptureDirectionRightButton" Grid.Column="2" Tag="right" Content="录制"
+                                            Width="52" Height="28" Margin="6,0,0,0" Style="{StaticResource GhostButton}"
+                                            Click="OnCaptureDirectionClick" ToolTip="录制“右”方向键（Esc 取消）" />
+                                </Grid>
+                            </StackPanel>
+
+                            <Grid x:Name="DurationRow" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="持续时间 ms" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="DurationBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="IntervalRow" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="间隔 / 等待 ms（连点 / 双击）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="IntervalBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="PointerRow" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="指针（0–9，空 = 自动）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="PointerBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="SensitivityRow" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="灵敏度（FPS / lookPad）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="SensitivityBox" Style="{StaticResource InspectorInput}" />
+                                    <TextBlock Text="1.0 = 100%（每个 Raw 计数移动一个视频像素）；留空 = 1.0。"
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="InvertYRow" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="反转垂直视角（FPS / lookPad）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBlock Text="只影响该按钮的视角；默认关闭。"
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="InvertYToggle"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitch}"
+                                          VerticalAlignment="Center"
+                                          Checked="OnInspectorToggleChanged"
+                                          Unchecked="OnInspectorToggleChanged" />
+                            </Grid>
+
+                            <TextBlock Text="高级 JSON" Style="{StaticResource InspectorSection}" />
+                            <TextBlock Text="直接编辑选中对象的完整 JSON；应用后会立即重新校验并刷新画布。"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource SubtleBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox x:Name="FragmentBox"
+                                     Style="{StaticResource Input}"
+                                     Height="112"
+                                     AcceptsReturn="True"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="10.5"
+                                     Padding="8,6"
+                                     VerticalScrollBarVisibility="Auto" />
+                            <Button Content="应用 JSON 片段"
+                                    Style="{StaticResource GhostButton}"
+                                    Height="28"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,5,0,0"
+                                    Click="OnApplyFragmentClick" />
+
+                            <TextBlock Text="画布：拖动键帽移动；选中后拖动四角或边缘手柄缩放；双指操作请使用键盘方向键微调。所有修改即时预览，保存后才写入原文件。"
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource SubtleBrush}"
+                                       Margin="0,14,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <StackPanel x:Name="InspectorEmpty"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Margin="24,0">
+                        <Border Width="44"
+                                Height="44"
+                                CornerRadius="12"
+                                Background="{StaticResource KeymapSoftBrush}"
+                                BorderBrush="#5A4A3A5C"
+                                BorderThickness="1"
+                                HorizontalAlignment="Center">
+                            <Viewbox Width="20" Height="20">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M 5,4 L 17,4 L 20,7 L 20,14 L 18,16 L 12,10 L 9,13 L 4,8 Z M 6,19 L 12,13"
+                                          Stroke="{StaticResource KeymapBrush}"
+                                          StrokeThickness="1.6"
+                                          StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <TextBlock Text="选择一个键位"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,12,0,4" />
+                        <TextBlock Text="点击画面中的键帽，或从左侧对象列表选择。"
+                                   Style="{StaticResource Caption}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <Button Content="在画面中心添加点击键"
+                                Style="{StaticResource PrimaryButton}"
+                                Height="30"
+                                Padding="10,0"
+                                HorizontalAlignment="Center"
+                                Margin="0,14,0,0"
+                                Tag="tap"
+                                Click="OnQuickAddTypeClick" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                            <Border Style="{StaticResource KeycapChip}" Padding="5,1">
+                                <TextBlock Text="双击画布" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                            </Border>
+                            <TextBlock Text="快速新增"
+                                       Style="{StaticResource Caption}"
+                                       Margin="6,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Row="2"
+                        BorderBrush="{StaticResource DividerBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="14,9"
+                        Background="#42070B10"
+                        CornerRadius="0,0,11,11">
+                    <Grid>
+                        <TextBlock Text="修改即时预览"
+                                   Style="{StaticResource Caption}"
+                                   Foreground="{StaticResource SubtleBrush}"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="DeleteBindingButton"
+                                AutomationProperties.Name="删除键位"
+                                Content="删除键位"
+                                Style="{StaticResource DangerButton}"
+                                Height="28"
+                                HorizontalAlignment="Right"
+                                Click="OnDeleteSelectedClick" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Recording is a mode, so it gets a clear banner instead of only status text. -->
+        <Border x:Name="RecordingBanner"
+                Visibility="Collapsed"
+                Background="#FF0A0F16"
+                BorderBrush="{StaticResource WarningBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="11,7"
+                Margin="0,78,0,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top">
+            <StackPanel Orientation="Horizontal">
+                <Ellipse Width="7" Height="7" Fill="{StaticResource WarningBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="REC"
+                           FontFamily="Cascadia Mono, Consolas"
+                           FontSize="9"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource WarningBrush}"
+                           VerticalAlignment="Center"
+                           Margin="7,0,0,0" />
+                <TextBlock x:Name="RecordingText"
+                           Text="正在录制触发键…"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextBrush}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,0,0" />
+                <Border Style="{StaticResource KeycapChip}" Padding="5,1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Esc 取消" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Persistent status rail with the keyboard model for the current mode. -->
+        <Border Background="#E60A0F16"
+                BorderBrush="#443E4B5C"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="11,6"
+                Margin="14,0,14,12"
+                VerticalAlignment="Bottom"
+                IsHitTestVisible="False">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="STATUS"
+                           FontFamily="Cascadia Mono, Consolas"
+                           FontSize="8"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource AccentBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusText"
+                           Grid.Column="1"
+                           Style="{StaticResource Caption}"
+                           Foreground="{StaticResource MutedBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           Margin="9,0,16,0" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Style="{StaticResource KeycapChip}" Padding="5,1">
+                        <TextBlock Text="Ctrl+S" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                    </Border>
+                    <TextBlock Text="保存"
+                               Style="{StaticResource Caption}"
+                               Margin="5,0,10,0" />
+                    <Border Style="{StaticResource KeycapChip}" Padding="5,1">
+                        <TextBlock Text="Delete" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                    </Border>
+                    <TextBlock Text="删除"
+                               Style="{StaticResource Caption}"
+                               Margin="5,0,10,0" />
+                    <Border Style="{StaticResource KeycapChip}" Padding="5,1">
+                        <TextBlock Text="Esc" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                    </Border>
+                    <TextBlock Text="完成"
+                               Style="{StaticResource Caption}"
+                               Margin="5,0,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

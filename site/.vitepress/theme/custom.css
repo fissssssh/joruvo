@@ -1,0 +1,75 @@
+/* Joruvo site theme: Fluent Night surfaces with the app's signal-cyan accent. */
+
+:root {
+  --vp-c-brand-1: #5cc8ff;
+  --vp-c-brand-2: #3fa9e0;
+  --vp-c-brand-3: #2e8fc4;
+  --vp-c-brand-soft: rgba(92, 200, 255, 0.14);
+
+  --vp-font-family-base: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --vp-font-family-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #5cc8ff 20%, #9f7bff 80%);
+}
+
+.dark {
+  --vp-c-bg: #0b0e12;
+  --vp-c-bg-alt: #11161d;
+  --vp-c-bg-elv: #171e27;
+  --vp-c-bg-soft: #171e27;
+  --vp-c-border: #232c38;
+  --vp-c-divider: #1d2530;
+  --vp-c-gutter: #0b0e12;
+}
+
+/* Hero mark: keep the SVG crisp and give it a soft accent glow. */
+.VPHero .image-bg {
+  background: radial-gradient(circle at 50% 50%, rgba(92, 200, 255, 0.22), transparent 70%);
+}
+
+.VPHero .image-src {
+  max-width: 168px;
+  max-height: 168px;
+  filter: drop-shadow(0 12px 32px rgba(92, 200, 255, 0.18));
+}
+
+/* The Chinese headline is long; keep it on two balanced lines instead of
+   letting a single character drop to a third line. */
+@media (min-width: 960px) {
+  .VPHero .text {
+    font-size: 44px;
+    line-height: 52px;
+  }
+}
+
+/* The mark's dashed axis disappears at 24 px; give the nav logo a little room. */
+.VPNavBarTitle .logo {
+  height: 28px;
+  width: 28px;
+}
+
+/* Section headings used on the landing page. */
+.vp-doc h2 {
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 28px;
+  margin-top: 48px;
+}
+
+/* Feature cards: slightly stronger surface than the default. */
+.VPFeature {
+  background: var(--vp-c-bg-alt);
+  border: 1px solid var(--vp-c-border);
+}
+
+/* Code blocks on the landing page read better a little narrower. */
+.vp-doc div[class*='language-'] {
+  border-radius: 10px;
+}
+
+/* Tables in the docs are wide; keep them scrollable rather than squeezed. */
+.vp-doc table {
+  display: table;
+  width: 100%;
+}

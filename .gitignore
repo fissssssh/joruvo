@@ -1,0 +1,29 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+restore-diag.log
+cli-restore.log
+tmp/
+.cache/
+.testdata*/
+.packages/
+third_party/nuget/*
+!third_party/nuget/.gitkeep
+tools/ffmpeg/win-x64/
+dist/
+.tmp/
+installer/Output/
+
+# site/ — VitePress output and generated docs (docs/index.md is hand-written)
+site/node_modules/
+site/.vitepress/dist/
+site/.vitepress/cache/
+site/docs/*
+!site/docs/index.md
+
+# Python cache from design/render-icons.py
+__pycache__/
+*.pyc
