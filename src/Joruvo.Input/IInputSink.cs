@@ -26,6 +26,12 @@ public interface IInputSink
     /// <summary>BACK pressed or released (the server may turn the screen on instead).</summary>
     void Back(KeyEventAction action);
 
+    /// <summary>
+    /// Requests the device clipboard. COPY/CUT also presses the matching Android key so the
+    /// focused editor copies its selection before the server returns the text.
+    /// </summary>
+    void GetClipboard(CopyKey copyKey);
+
     void Command(ControlMessageType command);
 
     void SetDisplayPower(bool on);

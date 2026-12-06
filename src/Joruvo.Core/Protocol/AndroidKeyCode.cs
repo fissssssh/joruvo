@@ -190,6 +190,9 @@ public static class AndroidKeyCode
     public const int AppSwitch = 187;
     public const int Sleep = 223;
     public const int WakeUp = 224;
+    public const int Cut = 277;
+    public const int Copy = 278;
+    public const int Paste = 279;
 
     private static readonly Dictionary<string, int> Names = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -237,6 +240,9 @@ public static class AndroidKeyCode
         ["MEDIA_STOP"] = MediaStop,
         ["WAKEUP"] = WakeUp,
         ["SLEEP"] = Sleep,
+        ["CUT"] = Cut,
+        ["COPY"] = Copy,
+        ["PASTE"] = Paste,
         ["NOTIFICATION"] = Notification,
         ["SEARCH"] = Search,
         ["SETTINGS"] = Settings,

@@ -82,6 +82,35 @@ public sealed class KeymapWriterTests
     }
 
     [Fact]
+    public void Serialize_round_trips_the_hidden_flag()
+    {
+        var parsed = KeymapLoader.LoadJson("""
+            {
+              "version": 1,
+              "name": "hidden writer",
+              "bindings": [
+                { "key": "F8", "type": "fps", "at": [0.5, 0.5], "hidden": true },
+                { "key": "F9", "type": "tap", "at": [0.4, 0.4], "hidden": false },
+                { "key": "F10", "type": "tap", "at": [0.6, 0.6] }
+              ]
+            }
+            """);
+        Assert.True(parsed.IsValid, string.Join('\n', parsed.Issues));
+
+        var json = KeymapWriter.Serialize(parsed.Profile!);
+        Assert.Contains("\"hidden\": true", json);
+
+        var reloaded = KeymapLoader.LoadJson(json);
+        Assert.True(reloaded.IsValid, string.Join('\n', reloaded.Issues));
+        var bindings = reloaded.Profile!.Bindings!;
+        Assert.True(bindings[0].Hidden == true);
+        Assert.False(bindings[1].Hidden == true);
+        Assert.Null(bindings[2].Hidden);
+        Assert.True(reloaded.Compiled!.Bindings[0].Hidden);
+        Assert.False(reloaded.Compiled.Bindings[1].Hidden);
+    }
+
+    [Fact]
     public void SaveFile_writes_and_reloads_an_atomic_file()
     {
         var parsed = KeymapLoader.LoadJson(Sample);

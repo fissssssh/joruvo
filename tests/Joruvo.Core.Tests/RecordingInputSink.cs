@@ -41,6 +41,11 @@ internal sealed class RecordingInputSink : IInputSink, IClipboardSink
         Events.Add($"back {action}");
     }
 
+    public void GetClipboard(CopyKey copyKey)
+    {
+        Events.Add($"get-clipboard {copyKey}");
+    }
+
     public void Command(ControlMessageType command)
     {
         Events.Add($"command {command}");

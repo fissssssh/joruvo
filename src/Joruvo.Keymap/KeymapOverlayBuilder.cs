@@ -59,7 +59,7 @@ public static class KeymapOverlayBuilder
         ArgumentNullException.ThrowIfNull(profile);
         var items = new List<KeymapOverlayItem>();
 
-        if (includeLook && profile.Look is { } look)
+        if (includeLook && profile.Look is { } look && profile.LookOwner?.Hidden != true)
         {
             var owner = profile.LookOwner;
             var ownerHasTouchPoint = owner is not null &&
@@ -85,6 +85,11 @@ public static class KeymapOverlayBuilder
 
         foreach (var binding in profile.Bindings)
         {
+            if (binding.Hidden)
+            {
+                continue;
+            }
+
             var action = binding.Action;
             var at = action.At ?? action.Center ?? action.From;
             if (at is null)

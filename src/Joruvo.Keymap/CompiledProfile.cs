@@ -184,6 +184,9 @@ public sealed record CompiledBinding(
 
     /// <summary>Optional visual overlay button size in normalized canvas coordinates.</summary>
     public KeymapPoint? Box { get; init; }
+
+    /// <summary>True when the live projection overlay must not draw this button.</summary>
+    public bool Hidden { get; init; }
 }
 
 /// <summary>Mouse-look tuning from a profile; null properties fall back to the global settings.</summary>

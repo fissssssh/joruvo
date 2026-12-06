@@ -103,7 +103,12 @@ public static class KeymapCompiler
             var look = _buttonLook ?? _mouseLook;
             var hasFpsOrFire = _bindings.Any(
                 binding => binding.Action.Kind is KeymapActionKind.Fps or KeymapActionKind.Fire);
-            var effectiveLookPointer = look?.Pointer ?? (hasFpsOrFire ? 0 : -1);
+            // tapToggle can enter FPS too, so it also needs the reserved camera pointer even when
+            // the profile has no dedicated fps button (the camera uses the default centre/radius).
+            var needsLookPointer = _bindings.Any(
+                binding => binding.Action.Kind is KeymapActionKind.Fps or KeymapActionKind.Fire or
+                    KeymapActionKind.TapToggle);
+            var effectiveLookPointer = look?.Pointer ?? (needsLookPointer ? 0 : -1);
             if (look is null && hasFpsOrFire)
             {
                 Warn("bindings", "fps/fire 没有配置 look；运行时保留 pointer 0 作为视角手指。");
@@ -715,6 +720,7 @@ public static class KeymapCompiler
                 Label = NormalizeLabel(binding.Name, path + ".name"),
                 Comment = NormalizeComment(binding.Comment ?? binding.Description, path + ".comment"),
                 Box = CompileBox(binding.Box, path + ".box"),
+                Hidden = binding.Hidden ?? false,
             };
 
             if (ownsLook)

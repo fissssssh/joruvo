@@ -650,14 +650,14 @@ public partial class SettingsWindow : Window
         var input = !form.Control
             ? "控制关"
             : form.KeymapEnabled
-                ? "键位映射接管键盘/鼠标"
-                : "仅点击/滚动";
+                ? "键位映射优先"
+                : "直控键鼠";
         var keymap = !form.Control || !form.KeymapEnabled
-            ? " · 键位关"
+            ? string.Empty
             : SelectedKeymapProfile() is { } profile
                 ? $" · 键位 {Path.GetFileNameWithoutExtension(profile)}" +
                   (form.ShowKeymapOverlay ? "（显示映射按钮）" : string.Empty)
-                : " · 键位未选择";
+                : " · 未选择键位（直控）";
         var apply = _sessionActive
             ? "保存后本地音频立即生效，勾选“立即应用”会重连以应用视频参数。"
             : "保存后在新投屏中生效。";

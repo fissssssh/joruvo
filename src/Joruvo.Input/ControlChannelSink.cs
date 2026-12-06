@@ -42,6 +42,11 @@ public sealed class ControlChannelSink : IInputSink, IClipboardSink
         _channel.BackOrScreenOn(action);
     }
 
+    public void GetClipboard(CopyKey copyKey)
+    {
+        _channel.GetClipboard(copyKey);
+    }
+
     public void Command(ControlMessageType command)
     {
         _channel.Command(command);

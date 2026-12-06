@@ -10,11 +10,11 @@
 
 - **视频**：H.264 / H.265 / AV1 解码，D3D11VA 硬解，软解回退；无黑边窗口、自动适配旋转与 DPI；`F11` 无边框全屏。
 - **呈现**：默认 `swapchain`（`HwndHost` + flip-model DXGI，低延迟），可切换 `d3dimage`（D3D9Ex 共享纹理 + WPF `D3DImage`）。
-- **HUD**：单行状态条（`LIVE` / 来源 / FPS / 分辨率 / 码率 / 解码耗时）+ 右上角 `KEYMAP`、`F1 帮助` 芯片 + 首帧后短暂显示的操作提示；两套渲染路径（交换链 Direct2D / D3DImage WPF 覆盖层）共用同一套停靠规则，全屏有黑边时整组 HUD 自动移入黑边、完全不遮挡画面，窗口无黑边时才以一行高度叠在画面上并渐进省略次要指标；`Alt+H` 开关。
+- **HUD**：单行状态条（`LIVE` / 来源 / FPS / 分辨率 / 码率 / 解码耗时）+ 右上角 `INPUT`、`F1 帮助` 芯片 + 首帧后短暂显示的操作提示；两套渲染路径（交换链 Direct2D / D3DImage WPF 覆盖层）共用同一套停靠规则，全屏有黑边时整组 HUD 自动移入黑边、完全不遮挡画面，窗口无黑边时才以一行高度叠在画面上并渐进省略次要指标；`Alt+H` 开关。
 - **音频**：Android 11+ 音频转发，Opus / AAC / FLAC 解码，WASAPI 共享模式播放；本地音量、静音、缓冲可即时调整。
-- **控制**：鼠标点击/长按/拖动/滚轮、键盘、文本输入、双向剪贴板、设备工具栏、Raw Input 鼠标视角。
+- **控制**：直控模式（左键触摸、右键 BACK、中键 HOME、侧键、滚轮、键盘输入与复制/剪切）与键位映射；文本输入、双向剪贴板、设备工具栏、Raw Input 鼠标视角。投屏窗口聚焦时临时锁定英文键盘布局，中文/日文/韩文输入法的候选窗不会遮挡画面；打开文本输入或键位编辑时恢复本机输入法。
 - **设备**：设备管理器、USB / Wi-Fi 连接、Android 11+ 配对码配对、mDNS 发现、USB 转 Wi-Fi。
-- **键位映射**：JSON Schema、严格校验、热加载、12 种可视化按钮类型、圆形摇杆、相对视角、拟人随机、投屏内联编辑器与画面叠加。
+- **键位映射**：JSON Schema、严格校验、热加载、12 种可视化按钮类型、圆形摇杆、相对视角、拟人随机、投屏内联编辑器与画面叠加；未加载配置时自动切回直控。
 - **录制/回放**：`.joruvo` 原始视频流录制与离线回放，断线重连后自动轮转文件。
 - **部署**：自包含单文件发布、Inno Setup 安装包、诊断导出；adb / FFmpeg / scrcpy-server 可按需自动下载。
 
@@ -104,7 +104,7 @@ joruvo tcpip --serial emulator-5554
 | `--hud` / `--no-hud` | 统计 HUD |
 | `--vsync` / `--no-vsync` | 垂直同步；关闭后允许撕裂以降低延迟 |
 | `--control` / `--no-control` | scrcpy 控制通道 |
-| `--keymap` / `--no-keymap` | 键位映射层 |
+| `--keymap` / `--no-keymap` | 键位映射层；关闭后为直控 |
 | `--keymap-dir <dir>` | 键位配置目录 |
 | `--keymap-profile <name\|file>` | 启动时加载的配置 |
 | `--keymap-overlay` / `--no-keymap-overlay` | 在画面上叠加映射按钮 |
@@ -132,7 +132,7 @@ joruvo tcpip --serial emulator-5554
 | `Ctrl+Shift+V` | 发送文本（支持中文/emoji） |
 | `Ctrl+V` | 把本机剪贴板粘贴到设备 |
 | `Alt+[` / `Alt+]` | 本地音量 −10 / +10 |
-| `[` / `]` | 本地音量 −10 / +10；仅在键位映射未接管键盘时生效（启用键位映射并连上控制通道后通常由键位层消费） |
+| `[` / `]` | 本地音量 −10 / +10；仅在控制通道未连接时生效（直控/键位模式会把它们发给设备） |
 
 设备管理器：`F5` 刷新、`Enter` 投屏、`F3` 设置、双击设备投屏。
 
@@ -147,6 +147,11 @@ joruvo tcpip --serial emulator-5554
 （示例为 `F12`）开关整个键位层；工具栏“切换键位”循环切换配置。程序默认不按前台包名自动匹配，
 需要时用 `--keymap-auto`；设置页没有该开关，保存一次设置会把它写回关闭状态。
 
+未选择配置、关闭“启用键位映射”或用 `switchKey` 关闭键位层时自动进入**直控**：左键点击/长按/拖动、
+滚轮、右键 BACK、中键 HOME、X1 多任务、X2 通知栏，键盘按 Android 键码输入；`Ctrl+C` / `Ctrl+X`
+走设备复制/剪切，`Ctrl+V` 粘贴本机剪贴板。键位层激活时只保留左键与滚轮作为触摸回退，其余输入必须由
+profile 消费。
+
 ```powershell
 # 校验单个文件或目录
 joruvo keymap keymaps
@@ -158,6 +163,7 @@ joruvo keymap keymaps
 - [`keymaps/example-buttons.json`](keymaps/example-buttons.json)：圆形摇杆、相对视角、拖动视角、组合按住、多击。
 
 完整字段、动作语义与编辑器规则见 [键位映射](docs/键位映射.md) 与 [`keymaps/README.md`](keymaps/README.md)。
+单个按钮可用 `hidden: true` 从投屏叠加层隐藏（例如屏幕中心的 FPS 键帽），仍照常响应触发键。
 
 ## 设置与数据目录
 
@@ -252,6 +258,7 @@ iscc installer\Joruvo.iss
 - [设置与窗口](docs/设置与窗口.md)：窗口适配、全屏、设置项、HUD、数据目录、帧率与高刷新率
 - [UI 设计](docs/UI设计.md)：Fluent 工具窗口、投屏 HUD、设计令牌、信息架构与验证记录
 - [依赖与发布](docs/依赖与发布.md)：运行时依赖、自动下载、离线部署、构建与安装包
+- [AGENTS.md](AGENTS.md)：仓库内自动化代理的持久规则
 - [keymaps/README.md](keymaps/README.md)：示例配置与键码速查
 - [tools/README.md](tools/README.md)：运行时资产与测试录制
 - [tools/ffmpeg/README.md](tools/ffmpeg/README.md)：FFmpeg DLL 清单与查找顺序

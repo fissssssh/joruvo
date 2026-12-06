@@ -21,6 +21,14 @@ public sealed class KeymapButtonTests
         return (runtime, sink, clock);
     }
 
+    /// <summary>Press and release the F9 FPS toggle used by the button tests.</summary>
+    private static void ToggleFps(KeymapRuntime runtime)
+    {
+        var key = KeymapTestKit.Vk("F9");
+        runtime.KeyDown(key, KeymapModifiers.None);
+        runtime.KeyUp(key, KeymapModifiers.None);
+    }
+
     [Fact]
     public void KeyCode_AcceptsKeyboardAndMouseInOneField()
     {
@@ -36,6 +44,25 @@ public sealed class KeymapButtonTests
         var keyboard = profile.Bindings.Single(binding => binding.KeyName == "W");
         Assert.Equal("前进", keyboard.Label);
         Assert.Equal("PC WASD", keyboard.Comment);
+    }
+
+    [Fact]
+    public void HiddenButton_StillTriggersAndDefaultsToVisible()
+    {
+        var (runtime, sink, _) = Create("""
+        [
+          { "key": "Space", "type": "tap", "at": [0.5, 0.5], "hidden": true },
+          { "key": "F9", "type": "fps", "at": [0.5, 0.5] }
+        ]
+        """);
+
+        Assert.True(runtime.Profile!.Bindings[0].Hidden);
+        Assert.False(runtime.Profile.Bindings[1].Hidden);
+
+        // Hidden only affects presentation; the trigger still injects its touch.
+        Assert.True(runtime.KeyDown(KeymapTestKit.Vk("Space"), KeymapModifiers.None));
+        Assert.Single(sink.Touches("Down"));
+        Assert.True(runtime.KeyUp(KeymapTestKit.Vk("Space"), KeymapModifiers.None));
     }
 
     [Fact]
@@ -173,6 +200,82 @@ public sealed class KeymapButtonTests
 
         runtime.KeyUp(KeymapTestKit.Vk("W"), KeymapModifiers.None);
         Assert.Single(sink.Touches("Up"));
+    }
+
+    [Fact]
+    public void Joystick_HumanizedMoveIsSlowerSampledAndCurved()
+    {
+        var profile = KeymapTestKit.Compile("""
+        {
+          "version": 1,
+          "name": "摇杆曲线",
+          "canvas": { "mode": "normalized" },
+          "randomOffset": true,
+          "randomOffsetPixels": 8,
+          "bindings": [
+            {
+              "type": "joystick", "at": [0.5, 0.5], "radius": 0.2,
+              "strength": 1.0, "smoothing": 30,
+              "directions": { "up": "W", "down": "S", "left": "A", "right": "D" }
+            }
+          ]
+        }
+        """);
+        var sink = new RecordingInputSink();
+        var clock = new TestClock();
+        var runtime = new KeymapRuntime(sink, clock: clock.Read, random: new Random(1234));
+        runtime.SetProfile(profile);
+        runtime.SetFrameSize(1000, 500);
+
+        Assert.True(runtime.KeyDown(KeymapTestKit.Vk("W"), KeymapModifiers.None));
+        Assert.Single(sink.Touches("Down"));
+
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(4);
+            runtime.Tick();
+        }
+
+        // A 100 px deflection at `smoothing: 30` used to finish in 30 ms. The humanized path
+        // caps the speed, so after 40 ms it is still moving toward the target.
+        var early = LastMovePoint(sink);
+        Assert.InRange(early.Y, 170, 240);
+
+        for (var i = 0; i < 30; i++)
+        {
+            clock.Advance(4);
+            runtime.Tick();
+        }
+
+        var moves = sink.Touches("Move");
+        Assert.True(moves.Length >= 10, $"expected multiple samples, got {moves.Length}");
+        var points = moves.Select(ParseMovePoint).ToList();
+        Assert.True(points[^1].Y < 165, "joystick should reach the target");
+
+        // The pointer trace must not be a single straight segment from the centre to the target.
+        var end = points[^1];
+        const int startX = 500;
+        const int startY = 250;
+        var dx = end.X - startX;
+        var dy = end.Y - startY;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        Assert.True(length > 50);
+        var maxDeviation = points.Max(p =>
+            Math.Abs((p.X - startX) * dy - (p.Y - startY) * dx) / length);
+        Assert.True(maxDeviation > 2.0, $"path deviation was only {maxDeviation:0.0} px");
+
+        runtime.KeyUp(KeymapTestKit.Vk("W"), KeymapModifiers.None);
+        runtime.ReleaseAll();
+    }
+
+    private static (int X, int Y) LastMovePoint(RecordingInputSink sink) =>
+        ParseMovePoint(sink.Touches("Move")[^1]);
+
+    private static (int X, int Y) ParseMovePoint(string move)
+    {
+        var parts = move.Split(' ')[3].Split(',');
+        return (int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
+                int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -536,6 +639,121 @@ public sealed class KeymapButtonTests
     }
 
     [Fact]
+    public void TapToggle_EnteringFpsPressesTheCameraOnFirstMovement()
+    {
+        var (runtime, sink, clock) = Create("""
+        [
+          { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+          { "key": "M", "type": "tapToggle", "at": [0.9, 0.1], "duration": 40 }
+        ]
+        """);
+
+        var tapKey = KeymapTestKit.Vk("M");
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+
+        // FPS is active immediately (so the host cursor is captured), but the camera finger has not
+        // been pressed yet: the map/backpack screen transition may still swallow a touch DOWN.
+        Assert.True(runtime.IsFpsMode);
+        Assert.True(runtime.IsLooking);
+        Assert.DoesNotContain(sink.Events, e => e.StartsWith("touch Down 0 ", StringComparison.Ordinal));
+
+        // The first real mouse movement presses the finger at the camera centre and moves it in the
+        // same flush; the result is one Down + one Move, not a lost Move without a Down.
+        clock.Advance(120);
+        Assert.True(runtime.AddLookDelta(10, 0));
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Move 0 510,250", StringComparison.Ordinal));
+
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+        Assert.False(runtime.IsFpsMode);
+        Assert.False(runtime.IsLooking);
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Up 0 ", StringComparison.Ordinal));
+        Assert.Equal(0, runtime.ActivePointers);
+    }
+
+    [Fact]
+    public void TapToggle_ReentersFpsDeferredAfterClosingTheScreen()
+    {
+        var (runtime, sink, clock) = Create("""
+        [
+          { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+          { "key": "M", "type": "tapToggle", "at": [0.9, 0.1], "duration": 40 }
+        ]
+        """);
+
+        ToggleFps(runtime);
+        Assert.True(runtime.IsFpsMode);
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
+
+        var tapKey = KeymapTestKit.Vk("M");
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+        Assert.False(runtime.IsFpsMode);
+        var upsAfterExit = sink.Touches("Up").Length;
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Up 0 ", StringComparison.Ordinal));
+
+        // Pressing M again closes the screen and returns to FPS; the camera DOWN is deferred until
+        // the player moves, so the map close transition cannot swallow it.
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+        Assert.True(runtime.IsFpsMode);
+        Assert.True(runtime.IsLooking);
+        var downsBeforeMove = sink.Touches("Down").Length;
+
+        clock.Advance(120);
+        Assert.True(runtime.AddLookDelta(10, 0));
+        Assert.Equal(downsBeforeMove + 1, sink.Touches("Down").Length);
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Move 0 510,250", StringComparison.Ordinal));
+        Assert.True(upsAfterExit >= 1);
+
+        runtime.ReleaseAll();
+    }
+
+    [Fact]
+    public void TapToggle_DeferredFpsStillStopsLookingOnExit()
+    {
+        var (runtime, sink, clock) = Create("""
+        [
+          { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+          { "key": "M", "type": "tapToggle", "at": [0.9, 0.1], "duration": 40 }
+        ]
+        """);
+        var lookStates = new List<bool>();
+        runtime.LookStateChanged += lookStates.Add;
+
+        var tapKey = KeymapTestKit.Vk("M");
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+        Assert.Equal(new[] { true }, lookStates);
+        Assert.True(runtime.IsLooking);
+
+        // Exit before the first mouse movement: no camera finger was ever pressed, but the host
+        // must still receive LookStateChanged(false) or the cursor would stay captured forever.
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+        Assert.Equal(new[] { true, false }, lookStates);
+        Assert.False(runtime.IsLooking);
+        Assert.False(runtime.IsFpsMode);
+        Assert.DoesNotContain(sink.Events, e => e.StartsWith("touch Down 0 ", StringComparison.Ordinal));
+        Assert.DoesNotContain(sink.Events, e => e.StartsWith("touch Up 0 ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TapToggle_WithoutCursorAt_PlacesCursorAtAnchor()
     {
         var (runtime, _, clock) = Create("""
@@ -670,11 +888,39 @@ public sealed class KeymapButtonTests
     }
 
     [Fact]
+    public void LookPad_RequiresFpsMode()
+    {
+        var (runtime, sink, _) = Create(
+            """[{ "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }]""");
+
+        // Outside FPS mode the trigger is still consumed (it belongs to the profile) but no camera
+        // finger is pressed and the host cursor stays untouched.
+        Assert.True(runtime.KeyDown(KeymapTestKit.Vk("X"), KeymapModifiers.None));
+        Assert.False(runtime.IsLooking);
+        Assert.Empty(sink.Events);
+        Assert.True(runtime.KeyUp(KeymapTestKit.Vk("X"), KeymapModifiers.None));
+
+        // A mouse-bound lookPad also declines the press so the native fallback still works.
+        var (mouseRuntime, mouseSink, _) = Create(
+            """[{ "key": "MouseMiddle", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }]""");
+        Assert.False(mouseRuntime.MouseDown(PointerButton.Middle, 700, 250));
+        Assert.False(mouseRuntime.IsLooking);
+        Assert.Empty(mouseSink.Events);
+    }
+
+    [Fact]
     public void LookPad_StartsAtAnchorAndDragsTheCamera()
     {
         var (runtime, sink, clock) = Create(
-            """[{ "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }]""",
-            """{ "right": { "type": "mouseLook", "pointer": 0 } }""");
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
+
+        ToggleFps(runtime);
+        Assert.True(runtime.IsFpsMode);
 
         var key = KeymapTestKit.Vk("X");
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
@@ -687,8 +933,15 @@ public sealed class KeymapButtonTests
         Assert.Contains(sink.Events, e => e.StartsWith("touch Move 1 709,250", StringComparison.Ordinal));
 
         runtime.KeyUp(key, KeymapModifiers.None);
-        Assert.False(runtime.IsLooking);
+        Assert.True(runtime.IsFpsMode);
+        Assert.True(runtime.IsLooking); // The FPS camera lease keeps looking.
         Assert.Contains(sink.Events, e => e.StartsWith("touch Up 1 ", StringComparison.Ordinal));
+        // Only the reserved FPS look pointer remains, and reserved pointers are not action pointers.
+        Assert.Equal(0, runtime.ActivePointers);
+
+        ToggleFps(runtime);
+        Assert.False(runtime.IsFpsMode);
+        Assert.False(runtime.IsLooking);
         Assert.Equal(0, runtime.ActivePointers);
     }
 
@@ -696,11 +949,17 @@ public sealed class KeymapButtonTests
     public void LookPad_ClampsAtTheEdgeAndKeepsTheHold()
     {
         var (runtime, sink, clock) = Create(
-            """[{ "key": "X", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1] }]""");
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
 
+        ToggleFps(runtime);
         var key = KeymapTestKit.Vk("X");
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
-        Assert.Single(sink.Touches("Down"));
+        Assert.Equal(2, sink.Touches("Down").Length); // FPS camera + lookPad finger.
 
         // Push far past the circle in two batches. Clamp must keep the finger down (no UP/DOWN
         // cycle) and must not keep sending MOVEs at the same clamped pixel.
@@ -711,15 +970,19 @@ public sealed class KeymapButtonTests
         clock.Advance(8);
         runtime.Tick();
 
-        Assert.Single(sink.Touches("Down"));
+        Assert.Equal(2, sink.Touches("Down").Length);
         Assert.Empty(sink.Touches("Up"));
         Assert.True(runtime.IsLooking);
         var moves = sink.Touches("Move");
         Assert.NotEmpty(moves);
-        Assert.Contains("touch Move 0 600,250", moves[^1]);
+        Assert.Contains("touch Move 1 600,250", moves[^1]);
 
         runtime.KeyUp(key, KeymapModifiers.None);
-        Assert.Single(sink.Touches("Up"));
+        Assert.Single(sink.Touches("Up")); // lookPad released, FPS camera still held.
+        Assert.Contains("touch Up 1 ", sink.Touches("Up")[0]);
+        Assert.True(runtime.IsFpsMode);
+        ToggleFps(runtime);
+        Assert.Equal(2, sink.Touches("Up").Length); // FPS camera released.
         Assert.False(runtime.IsLooking);
         Assert.Equal(0, runtime.ActivePointers);
     }
@@ -728,8 +991,14 @@ public sealed class KeymapButtonTests
     public void LookPad_InvertYFlipsTheVerticalDrag()
     {
         var (runtime, sink, _) = Create(
-            """[{ "key": "X", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1], "invertY": true }]""");
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1], "invertY": true }
+            ]
+            """);
 
+        ToggleFps(runtime);
         var key = KeymapTestKit.Vk("X");
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
         Assert.True(runtime.AddLookDelta(0, 10));
@@ -738,6 +1007,8 @@ public sealed class KeymapButtonTests
         Assert.Contains("500,240", Assert.Single(sink.Touches("Move")));
 
         runtime.KeyUp(key, KeymapModifiers.None);
+        Assert.True(runtime.IsFpsMode);
+        ToggleFps(runtime);
         Assert.False(runtime.IsLooking);
     }
 
@@ -745,17 +1016,86 @@ public sealed class KeymapButtonTests
     public void LookPad_ReleaseWithoutMovement_EmitsNoSyntheticMove()
     {
         var (runtime, sink, _) = Create(
-            """[{ "key": "X", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1] }]""");
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
 
+        ToggleFps(runtime);
         var key = KeymapTestKit.Vk("X");
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
         Assert.True(runtime.KeyUp(key, KeymapModifiers.None));
 
-        Assert.Single(sink.Touches("Down"));
-        Assert.Single(sink.Touches("Up"));
+        Assert.Equal(2, sink.Touches("Down").Length);
+        Assert.Single(sink.Touches("Up")); // lookPad lifted; the FPS camera finger stayed down.
+        Assert.Contains("touch Up 1 ", sink.Touches("Up")[0]);
         // Hold-style pad: a DOWN+UP without movement must not be turned into a 32 px guard drag
         // (which could leave the configured radius and even reach the screen edge).
         Assert.Empty(sink.Touches("Move"));
+
+        ToggleFps(runtime);
+        Assert.Equal(2, sink.Touches("Up").Length);
+        Assert.Equal(0, runtime.ActivePointers);
+    }
+
+    [Fact]
+    public void TapToggleOnlyProfile_ReservesPointerZeroForTheCamera()
+    {
+        var (runtime, sink, clock) = Create("""
+        [
+          { "key": "M", "type": "tapToggle", "at": [0.9, 0.1], "duration": 40 },
+          { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+        ]
+        """);
+
+        // Even without an fps button, tapToggle can enter FPS and uses the reserved camera pointer.
+        Assert.Equal(0, runtime.Profile!.LookPointer);
+
+        var tapKey = KeymapTestKit.Vk("M");
+        runtime.KeyDown(tapKey, KeymapModifiers.None);
+        runtime.KeyUp(tapKey, KeymapModifiers.None);
+        clock.Advance(40);
+        runtime.Tick();
+        Assert.True(runtime.IsFpsMode);
+
+        var padKey = KeymapTestKit.Vk("X");
+        Assert.True(runtime.KeyDown(padKey, KeymapModifiers.None));
+        // The camera pointer is reserved, so the lookPad uses the next free pointer.
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Down 1 699,250", StringComparison.Ordinal));
+        Assert.True(runtime.KeyUp(padKey, KeymapModifiers.None));
+        Assert.True(runtime.IsFpsMode);
+
+        // The deferred FPS camera still presses pointer 0 on the first movement.
+        Assert.True(runtime.AddLookDelta(10, 0));
+        Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
+
+        runtime.ReleaseAll();
+    }
+
+    [Fact]
+    public void LookPad_ReleasesWhenFpsModeEnds()
+    {
+        var (runtime, sink, _) = Create(
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
+
+        ToggleFps(runtime);
+        Assert.True(runtime.KeyDown(KeymapTestKit.Vk("X"), KeymapModifiers.None));
+        Assert.Equal(2, sink.Touches("Down").Length);
+
+        // Exiting FPS must lift the lookPad finger immediately (like a held fire button), not wait
+        // for the still-held trigger key to be released.
+        ToggleFps(runtime);
+        Assert.False(runtime.IsFpsMode);
+        Assert.False(runtime.IsLooking);
+        Assert.Equal(2, sink.Touches("Up").Length);
+        Assert.Equal(0, runtime.ActivePointers);
     }
 
     [Fact]
@@ -778,6 +1118,50 @@ public sealed class KeymapButtonTests
         clock.Advance(MouseLookOptions.TargetFlushIntervalMs);
         Assert.True(runtime.AddLookDelta(2, 0));
         Assert.Equal(2, sink.Touches("Move").Length);
+    }
+
+    [Fact]
+    public void Fps_RePressesTheCameraAfterAnIdleMovementGap()
+    {
+        var (runtime, sink, clock) = Create(
+            """[{ "key": "F8", "type": "fps", "at": [0.5, 0.5], "radius": [0.2, 0.26] }]""");
+
+        Assert.True(runtime.KeyDown(KeymapTestKit.Vk("F8"), KeymapModifiers.None));
+        Assert.True(runtime.AddLookDelta(10, 0));
+        clock.Advance(100);
+        Assert.True(runtime.AddLookDelta(10, 0));
+        Assert.Single(sink.Touches("Down"));
+        Assert.Equal(2, sink.Touches("Move").Length);
+
+        // Touching the phone screen physically makes Android cancel the injected gesture. The
+        // next movement after a pause must lift and re-press the camera at its current point.
+        clock.Advance(KeymapRuntime.LookRebaseIdleMs);
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        var downs = sink.Touches("Down");
+        Assert.Equal(2, downs.Length);
+        Assert.Contains("touch Down 0 520,250", downs[1]);
+        Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 520,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 530,250", StringComparison.Ordinal));
+
+        Assert.True(runtime.KeyUp(KeymapTestKit.Vk("F8"), KeymapModifiers.None));
+        runtime.ReleaseAll();
+    }
+
+    [Fact]
+    public void Fps_ImmediateFirstMovementDoesNotAddASecondPress()
+    {
+        var (runtime, sink, _) = Create(
+            """[{ "key": "F8", "type": "fps", "at": [0.5, 0.5], "radius": [0.2, 0.26] }]""");
+
+        Assert.True(runtime.KeyDown(KeymapTestKit.Vk("F8"), KeymapModifiers.None));
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        // The lease was just acquired, so this is the same gesture rather than a resume.
+        Assert.Single(sink.Touches("Down"));
+        Assert.Single(sink.Touches("Move"));
+
+        runtime.ReleaseAll();
     }
 
     [Fact]

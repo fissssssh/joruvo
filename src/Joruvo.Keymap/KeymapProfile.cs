@@ -136,6 +136,12 @@ public sealed class KeymapBinding
     /// <summary>Optional stable button id for logs and future overlays.</summary>
     public string? Id { get; set; }
 
+    /// <summary>
+    /// Keep this button out of the live projection overlay (for example an FPS cap at the screen
+    /// centre that would hide the crosshair). Triggers, touch injection and editing are unaffected.
+    /// </summary>
+    public bool? Hidden { get; set; }
+
     /// <summary>Free-form comment/description (for editor/HUD).</summary>
     public string? Comment { get; set; }
 

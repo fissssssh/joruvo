@@ -12,10 +12,10 @@ public enum PointerButton
 }
 
 /// <summary>
-/// Selects which event kinds may still be injected by the native M4 router when the keymap does
-/// not consume them. M6.5 narrows the mirror window to <see cref="LeftButtonAndWheel"/> so a keymap
-/// that is disabled, unselected or outside FPS mode cannot be bypassed by native BACK/HOME,
-/// side-button or keyboard injection.
+/// Selects which event kinds may still be injected by the native router when the keymap does not
+/// consume them. Direct input permits every kind; an active keymap narrows the fallback to
+/// <see cref="LeftButtonAndWheel"/> so native BACK/HOME, side buttons and keyboard cannot bypass
+/// the profile.
 /// </summary>
 [Flags]
 public enum NativeInputKinds
@@ -25,10 +25,13 @@ public enum NativeInputKinds
     /// <summary>Left-button touch down/move/up (click, long press, drag).</summary>
     LeftButton = 1 << 0,
 
+    /// <summary>Right-button BACK.</summary>
+    RightButton = 1 << 1,
+
     /// <summary>Middle-button HOME.</summary>
     MiddleButton = 1 << 2,
 
-    /// <summary>X1/X2 (APP_SWITCH/BACK).</summary>
+    /// <summary>X1/X2 (APP_SWITCH / notification panel).</summary>
     SideButtons = 1 << 3,
 
     /// <summary>Wheel scrolling.</summary>
@@ -37,10 +40,10 @@ public enum NativeInputKinds
     /// <summary>Keyboard key injection.</summary>
     Keyboard = 1 << 5,
 
-    /// <summary>Original M4 behaviour: every remaining native input kind falls back to the router.</summary>
-    All = LeftButton | MiddleButton | SideButtons | Wheel | Keyboard,
+    /// <summary>Direct control: every native input kind falls back to the router.</summary>
+    All = LeftButton | RightButton | MiddleButton | SideButtons | Wheel | Keyboard,
 
-    /// <summary>Only the left button and wheel scrolling still inject natively.</summary>
+    /// <summary>Only the left button and wheel scrolling still inject natively (keymap mode).</summary>
     LeftButtonAndWheel = LeftButton | Wheel,
 }
 
@@ -54,23 +57,27 @@ public sealed class InputRouterOptions
     public int MoveThrottleMs { get; set; } = 8;
 
     /// <summary>
-    /// Native injection scope. The mirror window uses <see cref="NativeInputKinds.LeftButtonAndWheel"/>
-    /// so right/middle/side buttons and keyboard only work through the keymap (M6.5).
+    /// Native injection scope. Direct input uses <see cref="NativeInputKinds.All"/>; the keymap
+    /// layer narrows it to <see cref="NativeInputKinds.LeftButtonAndWheel"/> so right/middle/side
+    /// buttons and keyboard cannot bypass an active profile.
     /// </summary>
     public NativeInputKinds NativeFallback { get; set; } = NativeInputKinds.All;
 }
 
 /// <summary>
 /// Turns native input into scrcpy control messages: tap/long-press/drag semantics for the left
-/// button, wheel and the other system buttons. Right-button look/BACK and keyboard injection live
-/// in the keymap only (the mirror window narrows <see cref="InputRouterOptions.NativeFallback"/>).
-/// All methods are expected to run on one thread (the UI thread).
+/// button, wheel, the other system buttons and keyboard injection when the keymap declines an
+/// event. The mirror window switches <see cref="InputRouterOptions.NativeFallback"/> between
+/// direct control and keymap mode.
 /// </summary>
 public sealed class InputRouter
 {
     private readonly IInputSink _sink;
     private readonly Func<long> _clock;
     private readonly Dictionary<int, PressedKey> _pressedKeys = new();
+
+    /// <summary>Keys whose copy/cut request was sent as a clipboard command, not a key event.</summary>
+    private readonly HashSet<int> _clipboardKeys = new();
 
     private PixelSize _frame;
     private bool _leftDown;
@@ -151,6 +158,15 @@ public sealed class InputRouter
                     droppable: false);
                 return true;
 
+            case PointerButton.Right:
+                if (!Allows(NativeInputKinds.RightButton))
+                {
+                    return false;
+                }
+
+                Back();
+                return true;
+
             case PointerButton.Middle:
                 if (!Allows(NativeInputKinds.MiddleButton))
                 {
@@ -175,8 +191,7 @@ public sealed class InputRouter
                     return false;
                 }
 
-                _sink.Back(KeyEventAction.Down);
-                _sink.Back(KeyEventAction.Up);
+                _sink.Command(ControlMessageType.ExpandNotificationPanel);
                 return true;
 
             default:
@@ -282,7 +297,14 @@ public sealed class InputRouter
             return true;
         }
 
-        return false;
+        // System buttons are taps sent on DOWN; consume their UP so the host does not handle it.
+        return button switch
+        {
+            PointerButton.Right => Allows(NativeInputKinds.RightButton),
+            PointerButton.Middle => Allows(NativeInputKinds.MiddleButton),
+            PointerButton.X1 or PointerButton.X2 => Allows(NativeInputKinds.SideButtons),
+            _ => false,
+        };
     }
 
     /// <summary>Mouse wheel movement; one notch is one scrcpy scroll unit (positive = up).</summary>
@@ -310,7 +332,22 @@ public sealed class InputRouter
 
     public bool KeyDown(int virtualKey, MetaState metaState)
     {
-        if (!Allows(NativeInputKinds.Keyboard) || !AndroidKeyMap.TryGetKeyCode(virtualKey, out var keyCode))
+        if (!Allows(NativeInputKinds.Keyboard))
+        {
+            return false;
+        }
+
+        if (IsClipboardShortcut(virtualKey, metaState))
+        {
+            if (_clipboardKeys.Add(virtualKey))
+            {
+                _sink.GetClipboard(virtualKey == VirtualKeys.C ? CopyKey.Copy : CopyKey.Cut);
+            }
+
+            return true;
+        }
+
+        if (!AndroidKeyMap.TryGetKeyCode(virtualKey, out var keyCode))
         {
             return false;
         }
@@ -331,6 +368,12 @@ public sealed class InputRouter
 
     public bool KeyUp(int virtualKey, MetaState metaState)
     {
+        if (_clipboardKeys.Remove(virtualKey))
+        {
+            // Copy/cut was sent as a clipboard command; do not leak an orphan key-up.
+            return true;
+        }
+
         if (!Allows(NativeInputKinds.Keyboard) || !AndroidKeyMap.TryGetKeyCode(virtualKey, out var keyCode))
         {
             return false;
@@ -368,6 +411,7 @@ public sealed class InputRouter
         }
 
         _pressedKeys.Clear();
+        _clipboardKeys.Clear();
     }
 
     /// <summary>Drops all state without sending anything (the session is already gone).</summary>
@@ -377,6 +421,7 @@ public sealed class InputRouter
         _dragging = false;
         _movePending = false;
         _pressedKeys.Clear();
+        _clipboardKeys.Clear();
     }
 
     public void Tap(int androidKeyCode, MetaState metaState = MetaState.None)
@@ -409,6 +454,22 @@ public sealed class InputRouter
             MotionButton.Primary,
             MotionButton.None,
             droppable: true);
+    }
+
+    /// <summary>
+    /// Plain Ctrl+C / Ctrl+X is sent as GET_CLIPBOARD(COPY/CUT) so the host receives the selected
+    /// text even when clipboard autosync is off. Modified combinations (Ctrl+Shift+C, AltGr, …)
+    /// still go through as ordinary key events.
+    /// </summary>
+    private static bool IsClipboardShortcut(int virtualKey, MetaState metaState)
+    {
+        if (virtualKey is not (VirtualKeys.C or VirtualKeys.X))
+        {
+            return false;
+        }
+
+        const MetaState blockers = MetaState.ShiftOn | MetaState.AltOn | MetaState.MetaOn;
+        return (metaState & MetaState.CtrlOn) != 0 && (metaState & blockers) == 0;
     }
 
     private bool Allows(NativeInputKinds kind) => (Options.NativeFallback & kind) != 0;

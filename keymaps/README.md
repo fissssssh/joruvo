@@ -56,9 +56,9 @@
 | `swipe` | `from`, `to`, `duration`, `steps`, `easing`, `hold`, `holdDuration` | 滑动；`holdDuration` 先按住再滑，`hold` 停在终点 |
 | `joystick` | `at`, `radius`, `directions`, `strength`, `boostKey`, `smoothing` | 圆形摇杆：四方向键共用一根手指 |
 | `fps` | `at`, `radius`, `mode`, `lookMode`, `sensitivity`, `invertY`, `cursorAt` | 进入/退出相对视角模式 |
-| `lookPad` | `at`, `radius`, `sensitivity`, `invertY` | 按住后在半径内拖动视角 |
+| `lookPad` | `at`, `radius`, `sensitivity`, `invertY` | 按住后在半径内拖动视角；只在 FPS 模式内生效 |
 | `fire` | `at`, `pointer` | 视角模式下按住一个触摸点并同时占用视角 |
-| `tapToggle` | `at`, `cursorAt` | 先点一次，再切换视角模式 |
+| `tapToggle` | `at`, `cursorAt` | 先点一次，再切换视角模式；进入 FPS 时视角手指在第一次鼠标移动时按下 |
 | `wheel` | `dx`, `dy`, `at` | 发送滚动事件 |
 | `macro` | `steps[]` | 顺序宏，步骤可用 `tap` / `longPress` / `swipe` / `key` / `text` / `wheel` / `macro` 或 `{"wait": ms}` |
 
@@ -68,6 +68,7 @@
 
 `id`、`name`、`comment` / `description`、`key` 或 `keys`（1–8 个触发键）、
 `when`（`shift` / `ctrl` / `alt` / `win`，用 `+` 或 `,` 组合）、`pointer`（0–9，省略自动分配）、
+`hidden`（`true` 时只在投屏叠加层隐藏，触发与触摸不变，适合屏幕中心的 FPS 键帽）、
 `box`（可选 `[宽, 高]`，只控制叠加与编辑器中的按钮尺寸，不改变触摸落点）、
 `at` / `from` / `to`、`radius`、`cursorAt`、`duration`、`interval`、`hold`、`repeat` 等。
 
@@ -136,7 +137,7 @@
 - `sensitivity` 留空为 1.0；`invertY` 留空为关闭。二者只作用于当前按钮。
 - `joystick` 始终为圆，`radius` 写一个数字（或等值 `[r, r]`），按视频短边归一化；
   `strength` 是移动距离 = 半径 × `strength`；`boostKey` 与上方向同按时上移距离 ×2；
-  `smoothing` 把方向变化插值到目标，0–200 ms。
+  `smoothing` 把方向变化插值到目标，0–200 ms；开启 `randomOffset` 时还会按距离限速（约 1.8 × 短边/秒）并走轻微 S 形曲线，0 表示立即到位。
 
 ## 拟人随机
 
@@ -155,7 +156,7 @@ joruvo keymap keymaps
 # --keymap-auto 是可选的按包名自动切换，手动选择优先
 ```
 
-未启用或未选择配置时只保留左键原生点击与滚轮；右键、中键、侧键与键盘请写进 profile。
+未启用、未选择配置或用 `switchKey` 关闭键位层时进入直控：左键触摸/拖动、滚轮、右键 BACK、中键 HOME、X1 多任务、X2 通知栏与键盘输入。键位层激活时只保留左键与滚轮作为触摸回退；右键、中键、侧键与键盘请写进 profile。
 
 ## 编辑器
 

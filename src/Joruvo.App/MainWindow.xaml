@@ -165,7 +165,7 @@
                         Padding="7,3"
                         Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="KEYMAP"
+                        <TextBlock Text="INPUT"
                                    FontFamily="Cascadia Mono, Consolas"
                                    FontSize="8"
                                    FontWeight="Bold"

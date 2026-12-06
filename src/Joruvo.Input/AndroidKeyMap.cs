@@ -29,7 +29,10 @@ public static class VirtualKeys
     public const int Digit0 = 0x30;
     public const int Digit9 = 0x39;
     public const int A = 0x41;
+    public const int C = 0x43;
+    public const int V = 0x56;
     public const int W = 0x57;
+    public const int X = 0x58;
     public const int Z = 0x5A;
     public const int LeftWin = 0x5B;
     public const int RightWin = 0x5C;

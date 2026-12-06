@@ -7,6 +7,8 @@ public sealed class AndroidKeyMapTests
 {
     [Theory]
     [InlineData(VirtualKeys.A, AndroidKeyCode.A)]
+    [InlineData(VirtualKeys.C, AndroidKeyCode.C)]
+    [InlineData(VirtualKeys.X, AndroidKeyCode.X)]
     [InlineData(VirtualKeys.Z, AndroidKeyCode.Z)]
     [InlineData(VirtualKeys.Digit0, AndroidKeyCode.Digit0)]
     [InlineData(VirtualKeys.Digit9, AndroidKeyCode.Digit9)]
@@ -38,6 +40,17 @@ public sealed class AndroidKeyMapTests
     {
         Assert.True(AndroidKeyMap.TryGetKeyCode(virtualKey, out var actual));
         Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void AndroidKeyCode_NamesIncludeClipboardKeys()
+    {
+        Assert.True(AndroidKeyCode.TryParse("CUT", out var cut));
+        Assert.True(AndroidKeyCode.TryParse("COPY", out var copy));
+        Assert.True(AndroidKeyCode.TryParse("PASTE", out var paste));
+        Assert.Equal(277, cut);
+        Assert.Equal(278, copy);
+        Assert.Equal(279, paste);
     }
 
     [Fact]

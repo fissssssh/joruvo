@@ -44,6 +44,7 @@ internal sealed class MirrorInput : IDisposable
     private string? _keymapDirectory;
     private bool _keymapTimerResolution;
     private bool _lookCaptureActive;
+    private bool _directInput;
 
     // In-place editor live preview: changes are compiled and applied from a working copy, while the
     // file on disk (and the active entry) stay untouched until the editor saves.
@@ -116,10 +117,18 @@ internal sealed class MirrorInput : IDisposable
     }
 
     /// <summary>
-    /// Keyboard events are routed to the keymap whenever it is attached; since M6.5 there is no
-    /// native keyboard injection behind it.
+    /// Keyboard events are captured while a control channel is attached: the keymap consumes them
+    /// when a profile is active, otherwise direct input injects them as Android key events.
     /// </summary>
-    public bool CapturesKeyboard => IsActive && _keymap is not null;
+    public bool CapturesKeyboard => IsActive;
+
+    /// <summary>
+    /// True when no keymap profile is taking over input. Direct mode injects the native mouse
+    /// buttons, wheel and keyboard; keymap mode limits the fallback to left click and wheel.
+    /// </summary>
+    public bool IsDirectInput => IsActive && !IsKeymapEngaged;
+
+    private bool IsKeymapEngaged => _keymap is { Profile: not null, Options.Enabled: true };
 
     /// <summary>
     /// True while Raw Input keyboard reports can drive the keymap. The mirror window then skips its
@@ -157,9 +166,14 @@ internal sealed class MirrorInput : IDisposable
     {
         get
         {
-            if (_options?.ShowKeymapHud != true || _options.KeymapEnabled != true || _sink is null)
+            if (_options?.ShowKeymapHud != true || _sink is null)
             {
                 return null;
+            }
+
+            if (IsDirectInput)
+            {
+                return "直控";
             }
 
             if (_keymap is null)
@@ -210,7 +224,7 @@ internal sealed class MirrorInput : IDisposable
         return false;
     }
 
-    public bool IsKeymapActive => _keymap?.Profile is not null;
+    public bool IsKeymapActive => IsKeymapEngaged;
 
     public string? ActiveKeymapName => _activeKeymapEntry?.DisplayName;
 
@@ -239,12 +253,11 @@ internal sealed class MirrorInput : IDisposable
         _sink = new ControlChannelSink(channel);
         _router = new InputRouter(_sink, new InputRouterOptions
         {
-            // M6.5: the keymap gets first refusal on every event. When it declines, only the left
-            // button still injects a native touch (and wheel scrolling). Native right/middle/side
-            // button and keyboard injection would bypass a disabled/unselected keymap and clash
-            // with other mappings after FPS mode is exited.
-            NativeFallback = NativeInputKinds.LeftButtonAndWheel,
+            // Direct input (no active keymap profile) gets every native kind. AttachKeymap and
+            // UpdateInputMode narrow this to left click + wheel while a profile is engaged.
+            NativeFallback = NativeInputKinds.All,
         });
+        _directInput = true;
         _clipboard = new ClipboardSynchronizer(_sink, line => _log("input: " + line));
         _deviceMessageHandler = OnDeviceMessage;
         channel.DeviceMessageReceived += _deviceMessageHandler;
@@ -284,8 +297,7 @@ internal sealed class MirrorInput : IDisposable
 
         _flushTimer.Start();
         _ackTimer.Start();
-        _log("input: control channel attached (keymap keyboard, clipboard sync)");
-        _log("input: native fallback = left click + wheel; right/middle/side/keyboard go through the keymap");
+        _log("input: control channel attached (direct input / keymap, clipboard sync)");
         _log(
             $"input: look flush is event-driven, at least {MouseLookOptions.TargetFlushIntervalMs} ms apart " +
             $"(<= {1000 / MouseLookOptions.TargetFlushIntervalMs} Hz)");
@@ -481,6 +493,7 @@ internal sealed class MirrorInput : IDisposable
                 _log);
             runtime.LookStateChanged += OnLookStateChanged;
             runtime.CursorPlacementRequested += OnCursorPlacementRequested;
+            runtime.StateChanged += OnKeymapStateChanged;
             if (_videoWidth > 0 && _videoHeight > 0)
             {
                 runtime.SetFrameSize(_videoWidth, _videoHeight);
@@ -515,9 +528,11 @@ internal sealed class MirrorInput : IDisposable
             }
             else
             {
-                _log($"keymap: {store.Profiles.Count} 个配置可用，但尚未选择；原生回退仅左键与滚轮");
-                KeymapNotice?.Invoke("键位已启用：请在 F3 → 键位映射选择配置（未选择时仅左键点击）");
+                _log($"keymap: {store.Profiles.Count} 个配置可用，但尚未选择；当前为直控模式");
+                KeymapNotice?.Invoke("键位已启用：未选择配置时为直控（F3 → 键位映射选择配置）");
             }
+
+            UpdateInputMode(force: true);
         }
         catch (Exception ex)
         {
@@ -536,6 +551,7 @@ internal sealed class MirrorInput : IDisposable
         {
             _keymap.LookStateChanged -= OnLookStateChanged;
             _keymap.CursorPlacementRequested -= OnCursorPlacementRequested;
+            _keymap.StateChanged -= OnKeymapStateChanged;
             _keymap.Dispose();
             _keymap = null;
         }
@@ -559,6 +575,42 @@ internal sealed class MirrorInput : IDisposable
         _keymapPreviewSnapshot = null;
         _keymapPreviewEntry = null;
         UpdateLookCapture();
+        UpdateInputMode();
+    }
+
+    private void OnKeymapStateChanged() => UpdateInputMode();
+
+    /// <summary>
+    /// Applies the mode-dependent native fallback. Direct mode gets right/middle/side buttons,
+    /// wheel and keyboard; an engaged keymap keeps only the left button and wheel so unmapped
+    /// input cannot bypass the profile.
+    /// </summary>
+    private void UpdateInputMode(bool force = false)
+    {
+        if (_router is null)
+        {
+            return;
+        }
+
+        var direct = IsDirectInput;
+        var changed = direct != _directInput;
+        if (!force && !changed)
+        {
+            return;
+        }
+
+        _directInput = direct;
+        _router.Options.NativeFallback = direct
+            ? NativeInputKinds.All
+            : NativeInputKinds.LeftButtonAndWheel;
+
+        // A mode switch must not leave a held key or pointer injected into the new mode.
+        _router.ReleaseAll();
+        _rawKeyboard?.Reset();
+        if (changed)
+        {
+            _log($"input: {(direct ? "direct" : "keymap")} mode");
+        }
     }
 
     private void StartKeymapTimer()
@@ -773,8 +825,8 @@ internal sealed class MirrorInput : IDisposable
             {
                 _keymap.SetProfile(null);
                 _activeKeymapEntry = null;
-                _log("keymap: no profile selected; native fallback limited to left click + wheel");
-                KeymapNotice?.Invoke("键位：未加载配置，仅左键点击可用");
+                _log("keymap: no profile selected; direct input active");
+                KeymapNotice?.Invoke("键位：未加载配置，已切换为直控");
             }
 
             return;
@@ -986,9 +1038,9 @@ internal sealed class MirrorInput : IDisposable
             return false;
         }
 
-        if (!inside && button == PointerButton.Left)
+        if (!inside)
         {
-            // Clicks in the letterbox bars must not reach the device.
+            // Clicks in the letterbox bars must not reach the device (including BACK/HOME).
             return false;
         }
 

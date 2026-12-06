@@ -42,6 +42,7 @@ public partial class KeymapEditLayer : UserControl
     private static readonly Brush GuideAxis = Freeze(new SolidColorBrush(Color.FromArgb(0x22, 0x8C, 0xF0, 0xB0)));
     private const double MinButtonDiameter = 40;
     private const double MaxButtonDiameter = 96;
+    private const double HiddenMarkerOpacity = 0.45;
 
     private readonly List<KeymapBinding> _bindings = [];
     private readonly List<Marker> _markers = [];
@@ -682,7 +683,9 @@ public partial class KeymapEditLayer : UserControl
             MaxButtonDiameter);
         var bounds = new Rect(center.X - diameter / 2, center.Y - diameter / 2, diameter, diameter);
         var caption = KeymapKeyCaption.ForBinding(binding);
-        var tooltip = $"{BindingTitle(binding)}\n{BindingDetail(binding)}\n键位：{caption} · 拖动移动；拖动四角缩放";
+        var hidden = binding.Hidden == true;
+        var tooltip = $"{BindingTitle(binding)}\n{BindingDetail(binding)}\n键位：{caption} · 拖动移动；拖动四角缩放" +
+                      (hidden ? "\n该按钮已从投屏叠加层隐藏，编辑器内仅作占位显示" : string.Empty);
 
         var hit = new Rectangle
         {
@@ -700,6 +703,7 @@ public partial class KeymapEditLayer : UserControl
 
         var cap = CreateKeyCap(caption, ButtonColor, diameter, tooltip);
         cap.Tag = binding;
+        cap.Opacity = hidden ? HiddenMarkerOpacity : 1.0;
         cap.MouseLeftButtonDown += OnMarkerMouseDown;
         Canvas.SetLeft(cap, center.X - diameter / 2);
         Canvas.SetTop(cap, center.Y - diameter / 2);
@@ -741,13 +745,14 @@ public partial class KeymapEditLayer : UserControl
         var bounds = new Rect(center.X - rx, center.Y - ry, rx * 2, ry * 2);
         var color = fps || lookPad ? LookColor : JoystickColor;
         var caption = KeymapKeyCaption.ForBinding(binding);
+        var hidden = binding.Hidden == true;
         var tooltip = fps
             ? $"{BindingTitle(binding)}\n{BindingDetail(binding)}\n键位：{caption} · " +
               "拖动键帽移动 at（相机中心/按钮位置）；选中后拖动手柄缩放视角范围 radius"
             : $"{BindingTitle(binding)}\n{BindingDetail(binding)}\n键位：{caption} · 拖动移动；选中后拖动手柄缩放半径";
 
         // An FPS camera range is only a clamp boundary, so it is dashed like the old look circle.
-        AddEllipse(center, rx, ry, color, dashed: fps, opacity: 0.95);
+        AddEllipse(center, rx, ry, color, dashed: fps, opacity: hidden ? HiddenMarkerOpacity : 0.95);
 
         // A joystick's circle is its actual touch area, so clicking anywhere inside selects it.
         // A lookPad's circle is only the camera Clamp range; its body is the small-eye cap at
@@ -772,6 +777,7 @@ public partial class KeymapEditLayer : UserControl
 
         var cap = CreateKeyCap(caption, color, 42, tooltip, circular: true);
         cap.Tag = binding;
+        cap.Opacity = hidden ? HiddenMarkerOpacity : 1.0;
         cap.MouseLeftButtonDown += OnMarkerMouseDown;
         Canvas.SetLeft(cap, center.X - 21);
         Canvas.SetTop(cap, center.Y - 21);
@@ -802,11 +808,12 @@ public partial class KeymapEditLayer : UserControl
             Math.Max(12, Math.Abs(fromPoint.X - toPoint.X)),
             Math.Max(12, Math.Abs(fromPoint.Y - toPoint.Y)));
         var caption = KeymapKeyCaption.ForBinding(binding);
+        var hidden = binding.Hidden == true;
         var tooltip =
             $"{BindingTitle(binding)}\n{BindingDetail(binding)}\n键位：{caption} · " +
             "拖动线条移动整条滑动；选中后拖动白色起点/终点手柄修改目标位置";
 
-        AddPath(fromPoint, toPoint, SwipeColor);
+        AddPath(fromPoint, toPoint, SwipeColor, hidden ? HiddenMarkerOpacity : 1.0);
 
         // A transparent, thick line makes the whole swipe path clickable (the visible dashed
         // line is non-hit-testable so it never blocks the start cap). This is the easiest way to
@@ -828,9 +835,10 @@ public partial class KeymapEditLayer : UserControl
 
         if (toNormalized is not null)
         {
-            AddSwipeArrow(fromPoint, toPoint, SwipeColor);
+            AddSwipeArrow(fromPoint, toPoint, SwipeColor, hidden ? HiddenMarkerOpacity : 1.0);
             var target = CreateSwipeTarget(tooltip);
             target.Tag = binding;
+            target.Opacity = hidden ? HiddenMarkerOpacity : 1.0;
             target.MouseLeftButtonDown += OnMarkerMouseDown;
             Canvas.SetLeft(target, toPoint.X - 15);
             Canvas.SetTop(target, toPoint.Y - 15);
@@ -839,6 +847,7 @@ public partial class KeymapEditLayer : UserControl
 
         var cap = CreateKeyCap(caption, SwipeColor, 40, tooltip);
         cap.Tag = binding;
+        cap.Opacity = hidden ? HiddenMarkerOpacity : 1.0;
         cap.MouseLeftButtonDown += OnMarkerMouseDown;
         Canvas.SetLeft(cap, fromPoint.X - 20);
         Canvas.SetTop(cap, fromPoint.Y - 20);
@@ -852,7 +861,7 @@ public partial class KeymapEditLayer : UserControl
     }
 
     /// <summary>A small direction arrow drawn along the swipe so the target is unambiguous.</summary>
-    private void AddSwipeArrow(Point from, Point to, Brush brush)
+    private void AddSwipeArrow(Point from, Point to, Brush brush, double opacity = 1)
     {
         var dx = to.X - from.X;
         var dy = to.Y - from.Y;
@@ -874,6 +883,7 @@ public partial class KeymapEditLayer : UserControl
         {
             Fill = brush,
             IsHitTestVisible = false,
+            Opacity = opacity,
             Points =
             [
                 tip,
@@ -1337,7 +1347,7 @@ public partial class KeymapEditLayer : UserControl
         EditCanvas.Children.Add(dot);
     }
 
-    private void AddPath(Point from, Point to, Brush brush)
+    private void AddPath(Point from, Point to, Brush brush, double opacity = 1)
     {
         EditCanvas.Children.Add(new Line
         {
@@ -1347,6 +1357,7 @@ public partial class KeymapEditLayer : UserControl
             Y2 = to.Y,
             Stroke = HaloStroke,
             StrokeThickness = 5,
+            Opacity = opacity,
             IsHitTestVisible = false,
         });
         EditCanvas.Children.Add(new Line
@@ -1358,6 +1369,7 @@ public partial class KeymapEditLayer : UserControl
             Stroke = brush,
             StrokeThickness = 2,
             StrokeDashArray = [4, 3],
+            Opacity = opacity,
             IsHitTestVisible = false,
         });
     }
@@ -2839,7 +2851,8 @@ public partial class KeymapEditLayer : UserControl
             return $"{type} · {trigger} · 距离 {Format(distance)}×半径{boost}";
         }
 
-        return string.IsNullOrWhiteSpace(trigger) ? type : $"{type} · {trigger}";
+        var detail = string.IsNullOrWhiteSpace(trigger) ? type : $"{type} · {trigger}";
+        return binding.Hidden == true ? detail + " · 已隐藏" : detail;
     }
 
     private string FormatPosition(KeymapBinding? binding)
@@ -2970,6 +2983,8 @@ public partial class KeymapEditLayer : UserControl
                 InspectorTypeText.Foreground = ResourceBrush("MutedBrush", Brushes.Gray);
                 HoldToggle.IsChecked = false;
                 RepeatToggle.IsChecked = false;
+                OverlayVisibleToggle.IsChecked = true;
+                HiddenRow.Visibility = Visibility.Collapsed;
                 HoldRow.Visibility = Visibility.Collapsed;
                 RepeatRow.Visibility = Visibility.Collapsed;
                 PositionSectionTitle.Visibility = Visibility.Collapsed;
@@ -3034,6 +3049,8 @@ public partial class KeymapEditLayer : UserControl
             TypeText.Text = $"{TypeLabel(model.Type)} · {model.Type ?? "tap"}";
             HoldToggle.IsChecked = model.Hold == true;
             RepeatToggle.IsChecked = model.Repeat == true;
+            OverlayVisibleToggle.IsChecked = model.Hidden != true;
+            HiddenRow.Visibility = Visibility.Visible;
             SetPointBoxes(model.At, AtXBox, AtYBox);
             SetPointBoxes(model.CursorAt, CursorAtXBox, CursorAtYBox);
             SetPointBoxes(model.From, FromXBox, FromYBox);
@@ -3176,6 +3193,7 @@ public partial class KeymapEditLayer : UserControl
         model.Type = typeValue;
         model.Name = NullIfEmpty(NameBox.Text);
         model.Comment = NullIfEmpty(CommentBox.Text);
+        model.Hidden = OverlayVisibleToggle.IsChecked == true ? null : true;
         NormalizeForType(model, type);
 
         if (type == "joystick")
@@ -3309,6 +3327,7 @@ public partial class KeymapEditLayer : UserControl
         var repeat = normalized == "tap";
 
         JoystickOptionsPanel.Visibility = joystick ? Visibility.Visible : Visibility.Collapsed;
+        HiddenRow.Visibility = Visibility.Visible;
         HoldRow.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
         RepeatRow.Visibility = repeat ? Visibility.Visible : Visibility.Collapsed;
         TriggerRow.Visibility = joystick ? Visibility.Collapsed : Visibility.Visible;
@@ -4180,7 +4199,7 @@ public partial class KeymapEditLayer : UserControl
         new("swipe", "滑动 swipe"),
         new("joystick", "摇杆 joystick"),
         new("fire", "开火 + 视角 fire（需 FPS）"),
-        new("lookPad", "小眼睛 lookPad"),
+        new("lookPad", "小眼睛 lookPad（需 FPS）"),
         new("fps", "FPS 视角 fps"),
         new("tapToggle", "背包 / 地图 tapToggle"),
         new("wheel", "滚轮 wheel"),
@@ -4216,7 +4235,7 @@ public partial class KeymapEditLayer : UserControl
         "swipe" => "滑动：从起点滑到终点；“按下停留”大于 0 时先按住再滑。选中后拖动白色起点/终点手柄即可修改目标位置。",
         "joystick" => "摇杆：四个方向键共用一个手指；拖动圆角改半径，方向键在下方设置。",
         "fire" => "开火 + 视角：只在 FPS 模式中生效；按下时额外占用一个开火手指。",
-        "lookpad" => "小眼睛：按住后鼠标相对位移拖动手指，碰到半径边缘会停住（不会抬指）。灵敏度/反转垂直视角只作用于该按钮；圆环只表示 Clamp 范围，编辑时只有键帽本体可选中。",
+        "lookpad" => "小眼睛：只在 FPS 模式中生效；按住后鼠标相对位移拖动手指，碰到半径边缘会停住（不会抬指）。灵敏度/反转垂直视角只作用于该按钮；圆环只表示 Clamp 范围，编辑时只有键帽本体可选中。",
         "fps" => "FPS：进入/退出视角模式。at 是相机中心，也是按钮位置；radius 是视角范围（默认 recenter）。灵敏度/反转垂直视角只作用于该按钮；拖动键帽移动，拖动手柄缩放；cursorAt 是退出后宿主鼠标位置。",
         "toggletap" => "背包/地图：先点击，再切换 FPS；退出时光标落到 cursorAt。",
         "wheel" => "滚轮：在 at 位置滚动 dx/dy（高级 JSON 中设置）。",

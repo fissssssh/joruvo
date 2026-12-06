@@ -81,6 +81,87 @@ public sealed class MouseLookTests
     }
 
     [Fact]
+    public void SensitivityBelowOne_EmitsEvenlySpacedPixelSteps()
+    {
+        var sink = new RecordingSink();
+        var options = new MouseLookOptions
+        {
+            Mode = MouseLookMode.Clamp,
+            Sensitivity = 0.5,
+            StepPixels = 0,
+            CenterX = 0.5,
+            CenterY = 0.5,
+            RadiusX = 0.25,
+            RadiusY = 0.25,
+        };
+        var controller = new MouseLookController(sink, options);
+
+        controller.SetScreen(new PixelSize(1000, 1000));
+        controller.Activate();
+        for (var i = 0; i < 5; i++)
+        {
+            // One raw count at sensitivity 0.5 moves the virtual finger half a pixel. Rounding
+            // half away from zero emits at counts 1/3/5; banker's rounding produced 0/1/2,2,2,
+            // i.e. two quick pixels followed by a long pause, which looked like camera judder.
+            controller.AddDelta(1, 0);
+            controller.Flush();
+        }
+
+        controller.Deactivate();
+
+        Assert.Equal(
+            new[]
+            {
+                "down 0 500,500 1000x1000",
+                "move 0 501,500 1000x1000",
+                "move 0 502,500 1000x1000",
+                "move 0 503,500 1000x1000",
+                "up 0 503,500 1000x1000",
+            },
+            sink.Events);
+    }
+
+    [Fact]
+    public void Rebase_LiftsAndPressesAtTheCurrentPositionWithoutMovingCamera()
+    {
+        var sink = new RecordingSink();
+        var options = new MouseLookOptions
+        {
+            Mode = MouseLookMode.Clamp,
+            Sensitivity = 1,
+            StepPixels = 0,
+            CenterX = 0.5,
+            CenterY = 0.5,
+            RadiusX = 0.25,
+            RadiusY = 0.25,
+        };
+        var controller = new MouseLookController(sink, options);
+
+        controller.SetScreen(new PixelSize(1000, 1000));
+        controller.Activate();
+        controller.AddDelta(10, 0);
+        controller.Flush();
+        controller.Rebase();
+        controller.AddDelta(5, 0);
+        controller.Flush();
+        controller.Deactivate();
+
+        Assert.Equal(
+            new[]
+            {
+                "down 0 500,500 1000x1000",
+                "move 0 510,500 1000x1000",
+                // Android canceled the injected stream when the phone screen was touched. The
+                // rebase ends the stale gesture at the same point and starts a fresh one.
+                "up 0 510,500 1000x1000",
+                "down 0 510,500 1000x1000",
+                "move 0 515,500 1000x1000",
+                "up 0 515,500 1000x1000",
+            },
+            sink.Events);
+    }
+
+    [Fact]
     public void Clamp_ShrinksCircleToFitTheScreenInsteadOfUsingTheScreenEdge()
     {
         var sink = new RecordingSink();

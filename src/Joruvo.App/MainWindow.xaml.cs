@@ -82,6 +82,7 @@ public partial class MainWindow : Window
     private bool _hudVisible = true;
     private bool _keymapOverlayVisible;
     private bool _keymapEditing;
+    private bool _textInputDialogOpen;
     private int _keymapEditorDialogDepth;
     private readonly KeymapEditLayer KeymapEditLayer;
     private readonly KeymapEditWindow _keymapEditWindow;
@@ -1055,6 +1056,9 @@ public partial class MainWindow : Window
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        // Give the next window (send-text dialog, keymap editor, another app) its own input
+        // language back. The mirror window is an input surface and must not compose text.
+        EnglishInputLock.Restore();
         _input.ReleaseAll();
 
         // The in-place editor lives in a topmost owned window; hide it with the mirror so it does
@@ -1287,20 +1291,33 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new TextInputWindow { Owner = this };
-        if (dialog.ShowDialog() != true)
+        // The send-text dialog needs the user's real IME (Chinese/Japanese/Korean); do not let the
+        // mirror window's English lock leak into it. The flag also blocks a delayed layout-change
+        // handler from locking English again while the modal dialog is open.
+        _textInputDialogOpen = true;
+        EnglishInputLock.Restore();
+        try
         {
-            return;
-        }
+            var dialog = new TextInputWindow { Owner = this };
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
 
-        if (_input.SendText(dialog.TextValue, dialog.PasteAfterSend))
-        {
-            ShowToast("文本已发送到设备", 3);
-            AppendLog($"input: sent {dialog.TextValue.Length} chars to device clipboard");
+            if (_input.SendText(dialog.TextValue, dialog.PasteAfterSend))
+            {
+                ShowToast("文本已发送到设备", 3);
+                AppendLog($"input: sent {dialog.TextValue.Length} chars to device clipboard");
+            }
+            else
+            {
+                ShowToast("文本发送失败：控制通道已断开", 3);
+            }
         }
-        else
+        finally
         {
-            ShowToast("文本发送失败：控制通道已断开", 3);
+            _textInputDialogOpen = false;
+            EnsureMirrorInputLanguage();
         }
     }
 
@@ -1551,15 +1568,29 @@ public partial class MainWindow : Window
         {
             if (msg == WmInputLangChange)
             {
-                // An IME/layout switch can strand a held key (its UP may arrive with a different
-                // key mapping), so release injected state before detaching again.
-                _input.ReleaseAll();
+                // An IME/layout switch can strand a WPF-path key (its UP may arrive with a different
+                // key mapping). Raw Input reports the physical UP independently, so the common
+                // Alt+Shift layout switch must not drop a held FPS view / keymap action. Direct
+                // input keeps the old safety release.
+                if (_input.RawKeyboardActive && _input.IsKeymapActive)
+                {
+                    AppendLog("input: keyboard layout changed; raw keymap state kept");
+                }
+                else
+                {
+                    _input.ReleaseAll();
+                }
             }
 
             // Focus changes and keyboard-layout switches can give the HWND a new IME context.
-            // Re-apply the detach; the mirror window never hosts editable text.
+            // Re-apply the detach; the mirror window never hosts editable text. Also put a manual
+            // Alt+Shift back on the locked English layout without blocking the message handler.
             Dispatcher.BeginInvoke(
-                new Action(() => ImeInterop.DisableForWindow(hwnd)),
+                new Action(() =>
+                {
+                    ImeInterop.DisableForWindow(hwnd);
+                    EnsureMirrorInputLanguage();
+                }),
                 DispatcherPriority.Input);
         }
 
@@ -1605,6 +1636,8 @@ public partial class MainWindow : Window
             ImeInterop.DisableForWindow(source.Handle);
         }
 
+        EnsureMirrorInputLanguage();
+
         // Restore the editor window after alt-tab/minimize or a modal dialog closed.
         if (_keymapEditing && _keymapEditorDialogDepth == 0 &&
             (!_keymapEditWindow.IsVisible || !KeymapEditLayer.IsKeyboardFocusWithin))
@@ -1619,8 +1652,24 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Keeps the mirror window on an English keyboard layout so a background Chinese/Japanese/Korean
+    /// IME cannot draw its status or candidate window over the video. Owned text dialogs and the
+    /// keymap editor are separate windows and get the original layout back.
+    /// </summary>
+    private void EnsureMirrorInputLanguage()
+    {
+        if (!IsActive || _keymapEditing || _textInputDialogOpen)
+        {
+            return;
+        }
+
+        EnglishInputLock.Ensure(AppendLog);
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        EnglishInputLock.Restore();
         _toastTimer?.Stop();
         _controlBarHideTimer?.Stop();
         ComponentDispatcher.ThreadPreprocessMessage -= OnThreadPreprocessMessage;
@@ -2705,6 +2754,8 @@ public partial class MainWindow : Window
 
         _keymapEditing = true;
         _keymapEditorDialogDepth = 0;
+        // The editor's name/comment fields keep the user's IME while the mirror is inactive.
+        EnglishInputLock.Restore();
         _keymapPreviewProfile = null;
         _keymapPreviewNotice = null;
         _keymapPreviewSource = initial ?? "<editor>";
@@ -2918,6 +2969,7 @@ public partial class MainWindow : Window
         ApplyHudVisibility();
 
         Focus();
+        EnsureMirrorInputLanguage();
         AppendLog("keymap edit: exit");
         if (showToast)
         {

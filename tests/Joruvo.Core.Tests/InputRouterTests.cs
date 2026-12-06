@@ -81,15 +81,14 @@ public sealed class InputRouterTests
     }
 
     [Fact]
-    public void RightButton_IsNotHandledNatively()
+    public void RightButton_SendsBack()
     {
         var router = Create(out var sink, out _);
 
-        Assert.False(router.Down(PointerButton.Right, 10, 10));
-        Assert.False(router.Move(20, 10));
-        Assert.False(router.Up(PointerButton.Right, 20, 10));
+        Assert.True(router.Down(PointerButton.Right, 10, 10));
+        Assert.True(router.Up(PointerButton.Right, 10, 10));
 
-        Assert.Empty(sink.Events);
+        Assert.Equal(new[] { "back Down", "back Up" }, sink.Events);
     }
 
     [Fact]
@@ -104,8 +103,35 @@ public sealed class InputRouterTests
         Assert.Contains($"key Down {AndroidKeyCode.Home} repeat=0 meta=0", sink.Events);
         Assert.Contains($"key Up {AndroidKeyCode.Home} repeat=0 meta=0", sink.Events);
         Assert.Contains($"key Down {AndroidKeyCode.AppSwitch} repeat=0 meta=0", sink.Events);
-        Assert.Contains("back Down", sink.Events);
-        Assert.Contains("back Up", sink.Events);
+        Assert.Contains($"key Up {AndroidKeyCode.AppSwitch} repeat=0 meta=0", sink.Events);
+        Assert.Contains("command ExpandNotificationPanel", sink.Events);
+    }
+
+    [Fact]
+    public void CtrlCopyAndCut_UseClipboardCommands()
+    {
+        var router = Create(out var sink, out _);
+        var ctrl = AndroidKeyMap.MetaFromModifiers(shift: false, control: true, alt: false, windows: false);
+
+        Assert.True(router.KeyDown(VirtualKeys.C, ctrl));
+        Assert.True(router.KeyUp(VirtualKeys.C, MetaState.None));
+        Assert.True(router.KeyDown(VirtualKeys.X, ctrl));
+        Assert.True(router.KeyUp(VirtualKeys.X, MetaState.None));
+
+        Assert.Equal(new[] { "get-clipboard Copy", "get-clipboard Cut" }, sink.Events);
+    }
+
+    [Fact]
+    public void CtrlShiftCopy_IsStillAKeyEvent()
+    {
+        var router = Create(out var sink, out _);
+        var ctrlShift = AndroidKeyMap.MetaFromModifiers(shift: true, control: true, alt: false, windows: false);
+
+        Assert.True(router.KeyDown(VirtualKeys.C, ctrlShift));
+        Assert.True(router.KeyUp(VirtualKeys.C, ctrlShift));
+
+        Assert.Contains($"key Down {AndroidKeyCode.C} repeat=0 meta={(uint)ctrlShift}", sink.Events);
+        Assert.DoesNotContain(sink.Events, e => e.StartsWith("get-clipboard", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -169,6 +195,24 @@ public sealed class InputRouterTests
 
         Assert.False(router.KeyDown(0xFE, MetaState.None));
         Assert.Empty(sink.Events);
+    }
+
+    [Fact]
+    public void NativeFallback_CanSwitchBetweenDirectAndKeymap()
+    {
+        var router = Create(out var sink, out _);
+
+        Assert.True(router.KeyDown(VirtualKeys.W, MetaState.None));
+        router.ReleaseAll();
+        sink.Events.Clear();
+
+        router.Options.NativeFallback = NativeInputKinds.LeftButtonAndWheel;
+        Assert.False(router.KeyDown(VirtualKeys.W, MetaState.None));
+        Assert.False(router.Down(PointerButton.Right, 10, 10));
+
+        router.Options.NativeFallback = NativeInputKinds.All;
+        Assert.True(router.KeyDown(VirtualKeys.W, MetaState.None));
+        Assert.True(router.Down(PointerButton.Right, 10, 10));
     }
 
     [Fact]

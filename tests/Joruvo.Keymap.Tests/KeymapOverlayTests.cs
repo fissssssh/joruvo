@@ -125,6 +125,38 @@ public sealed class KeymapOverlayTests
     }
 
     [Fact]
+    public void Build_skips_hidden_buttons_and_a_hidden_fps_range()
+    {
+        var loaded = KeymapLoader.LoadJson("""
+            {
+              "version": 1,
+              "name": "hidden",
+              "bindings": [
+                { "name": "FPS", "type": "fps", "key": "F8", "at": [0.5, 0.5],
+                  "radius": [0.2, 0.26], "hidden": true },
+                { "name": "开火", "type": "fire", "key": "MouseLeft", "at": [0.88, 0.72],
+                  "hidden": true },
+                { "name": "背包", "type": "tapToggle", "key": "Tab", "at": [0.95, 0.1] }
+              ]
+            }
+            """);
+        Assert.True(loaded.IsValid, string.Join('\n', loaded.Issues));
+        Assert.Equal(3, loaded.Compiled!.BindingCount);
+        Assert.True(loaded.Compiled.Bindings[0].Hidden);
+
+        // The live projection and the editor overlay both skip hidden markers. A hidden FPS button
+        // also suppresses its camera-range marker (otherwise the range would still cover the
+        // crosshair in the editor-style projection).
+        var live = KeymapOverlayBuilder.Build(loaded.Compiled, includeLook: true, includeLookRange: false);
+        var editor = KeymapOverlayBuilder.Build(loaded.Compiled);
+        Assert.DoesNotContain(live, item => item.Kind == KeymapOverlayKind.Look);
+        Assert.DoesNotContain(editor, item => item.Kind == KeymapOverlayKind.Look);
+        Assert.DoesNotContain(live, item => item.Label is "FPS" or "开火");
+        Assert.Single(live);
+        Assert.Equal("背包", live[0].Label);
+    }
+
+    [Fact]
     public void Build_skips_actions_without_a_touch_point()
     {
         var loaded = KeymapLoader.LoadJson("""

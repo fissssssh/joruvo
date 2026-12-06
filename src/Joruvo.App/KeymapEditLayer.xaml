@@ -483,6 +483,27 @@
                             <TextBox x:Name="CommentBox" Style="{StaticResource Input}" Height="42"
                                      AcceptsReturn="True" TextWrapping="Wrap" Padding="8,4" />
 
+                            <Grid x:Name="HiddenRow" Margin="0,10,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="在投屏画面上显示" Style="{StaticResource Caption}" FontSize="12" />
+                                    <TextBlock Text="隐藏后不遮挡准星；按钮仍然响应触发键，编辑器内保持淡化可编辑。"
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="OverlayVisibleToggle"
+                                          AutomationProperties.Name="在投屏画面上显示"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitch}"
+                                          VerticalAlignment="Center"
+                                          Checked="OnInspectorToggleChanged"
+                                          Unchecked="OnInspectorToggleChanged" />
+                            </Grid>
+
                             <StackPanel x:Name="TriggerRow">
                                 <TextBlock Text="触发键"
                                            Style="{StaticResource InspectorLabel}"

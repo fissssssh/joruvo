@@ -420,7 +420,9 @@ public sealed partial class KeymapRuntime
             _down = false;
             ReleasePointer(_pointer);
             _pointer = -1;
-            Owner.ToggleFps(spec.CursorAt);
+            // The tap can open/close the map or backpack; press the camera finger only when the
+            // player actually moves, because the screen transition may swallow an immediate DOWN.
+            Owner.ToggleFps(spec.CursorAt, deferLookPress: true);
             Finished = true;
         }
 
@@ -663,7 +665,8 @@ public sealed partial class KeymapRuntime
 
         public override bool Start(long now)
         {
-            if (Owner._padLook.IsActive)
+            // lookPad is a game look control like fire: it only acts inside FPS mode.
+            if (!Owner.IsFpsMode || Owner._padLook.IsActive)
             {
                 return false;
             }
@@ -704,6 +707,7 @@ public sealed partial class KeymapRuntime
                 return false;
             }
 
+            Owner._lastLookInputMs = now;
             Owner.NotifyLookState();
             return true;
         }
@@ -738,14 +742,22 @@ public sealed partial class KeymapRuntime
     /// <summary>
     /// Digital joystick sharing one finger between several direction keys. The finger lands at a
     /// jittered centre, tilt can be limited with <c>strength</c>, and direction changes can be
-    /// interpolated over <c>smoothing</c> milliseconds to mimic a thumb instead of teleporting.
+    /// interpolated over at least <c>smoothing</c> milliseconds. With humanization on, the actual
+    /// duration is distance-limited and the path is a small S curve instead of a straight snap.
     /// </summary>
     private sealed class JoystickAction : RuntimeAction
     {
+        /// <summary>Human thumb speed cap for a joystick transition, in video short sides per second.</summary>
+        private const double MaxSpeedShortSidesPerSecond = 1.8;
+
+        /// <summary>Safety cap for an unusually long joystick travel (max radius with strength 2).</summary>
+        private const int MaxTransitionMs = 400;
+
         private readonly CompiledAction _spec;
         private readonly int _centerX;
         private readonly int _centerY;
         private readonly int _radius;
+        private readonly int _shortSide;
         private readonly double _strength;
         private readonly int _smoothing;
         private readonly Dictionary<int, JoystickDirection> _keys = [];
@@ -756,8 +768,10 @@ public sealed partial class KeymapRuntime
         private int _lastY;
         private int _targetX;
         private int _targetY;
-        private int _controlX;
-        private int _controlY;
+        private int _control1X;
+        private int _control1Y;
+        private int _control2X;
+        private int _control2Y;
         private int _fromX;
         private int _fromY;
         private int _transitionMs;
@@ -772,8 +786,8 @@ public sealed partial class KeymapRuntime
         {
             _spec = spec;
             _ = TryResolve(spec.At!.Value, out _centerX, out _centerY);
-            var shorterSide = Math.Max(1, Math.Min(owner._frameWidth, owner._frameHeight) - 1);
-            _radius = Math.Max(8, (int)Math.Round(spec.Radius * shorterSide));
+            _shortSide = Math.Max(1, Math.Min(owner._frameWidth, owner._frameHeight) - 1);
+            _radius = Math.Max(8, (int)Math.Round(spec.Radius * _shortSide));
             _strength = Math.Clamp(spec.Strength, 0.1, 2);
             _smoothing = Math.Clamp(spec.SmoothingMs, 0, 200);
             _boostHeld = spec.BoostKeys.Any(owner._heldBoostKeys.Contains);
@@ -854,7 +868,9 @@ public sealed partial class KeymapRuntime
                 return;
             }
 
-            _nextAt = now + 8;
+            // Four milliseconds (the runtime tick) gives the pointer-trace overlay enough points to
+            // show a curve instead of one straight segment between the old and the new target.
+            _nextAt = now + KeymapRuntime.TickIntervalMs;
             Advance(now);
         }
 
@@ -930,8 +946,9 @@ public sealed partial class KeymapRuntime
 
             _fromX = _currentX;
             _fromY = _currentY;
-            (_controlX, _controlY) = Owner.AddPathBend(_fromX, _fromY, _targetX, _targetY, maxFraction: 0.14);
-            _transitionMs = Owner.JitterSmoothing(_smoothing);
+            (_control1X, _control1Y, _control2X, _control2Y) =
+                Owner.BuildJoystickPath(_fromX, _fromY, _targetX, _targetY);
+            _transitionMs = ResolveTransitionMs(_fromX, _fromY, _targetX, _targetY);
             _transitionStart = now;
             _transitioning = true;
             _nextAt = now;
@@ -948,6 +965,37 @@ public sealed partial class KeymapRuntime
             Advance(now);
         }
 
+        /// <summary>
+        /// Resolves the transition duration. <c>smoothing</c> is the minimum; with humanization on,
+        /// a distance cap keeps a full deflection at roughly the speed of a thumb instead of
+        /// crossing the whole joystick in 30 ms. <c>smoothing: 0</c> keeps the explicit instant mode.
+        /// </summary>
+        private int ResolveTransitionMs(int fromX, int fromY, int targetX, int targetY)
+        {
+            if (_smoothing <= 0)
+            {
+                return 0;
+            }
+
+            if (!Owner.HumanizeEnabled)
+            {
+                return _smoothing;
+            }
+
+            var dx = targetX - fromX;
+            var dy = targetY - fromY;
+            var distance = Math.Sqrt(dx * dx + dy * dy);
+
+            // 1.8 short sides per second is about 110 ms for a full deflection on a 1080p frame.
+            var maxSpeed = Math.Max(1.0, _shortSide * MaxSpeedShortSidesPerSecond);
+            var byDistance = (int)Math.Ceiling(distance / maxSpeed * 1000);
+            var duration = Math.Clamp(
+                Owner.JitterSmoothing(Math.Max(_smoothing, byDistance)),
+                _smoothing,
+                MaxTransitionMs);
+            return duration;
+        }
+
         private void Advance(long now)
         {
             if (!_transitioning)
@@ -958,16 +1006,22 @@ public sealed partial class KeymapRuntime
             var t = Math.Clamp((double)(now - _transitionStart) / _transitionMs, 0, 1);
             if (Owner.HumanizeEnabled)
             {
-                // A thumb arcs instead of sliding along a mathematically straight line.
-                var inverse = 1 - t;
+                // A thumb accelerates from rest, moves through the stick and settles at the target.
+                // Smoothstep gives that acceleration/deceleration; a cubic Bézier with two slightly
+                // opposed control points also gives the path a gentle S shape, so consecutive
+                // pointer samples are not collinear.
+                var eased = t * t * (3 - 2 * t);
+                var inverse = 1 - eased;
                 _currentX = (int)Math.Round(
-                    inverse * inverse * _fromX +
-                    2 * inverse * t * _controlX +
-                    t * t * _targetX);
+                    inverse * inverse * inverse * _fromX +
+                    3 * inverse * inverse * eased * _control1X +
+                    3 * inverse * eased * eased * _control2X +
+                    eased * eased * eased * _targetX);
                 _currentY = (int)Math.Round(
-                    inverse * inverse * _fromY +
-                    2 * inverse * t * _controlY +
-                    t * t * _targetY);
+                    inverse * inverse * inverse * _fromY +
+                    3 * inverse * inverse * eased * _control1Y +
+                    3 * inverse * eased * eased * _control2Y +
+                    eased * eased * eased * _targetY);
             }
             else
             {

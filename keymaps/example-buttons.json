@@ -24,10 +24,11 @@
     {
       "id": "look",
       "name": "相对视角",
-      "comment": "at 是相机中心，也是键帽位置；radius 是视角范围（X/Y 椭圆）",
+      "comment": "at 是相机中心，也是键帽位置；radius 是视角范围（X/Y 椭圆）；hidden 让键帽不遮挡准星",
       "type": "fps",
       "key": "F8",
       "mode": "toggle",
+      "hidden": true,
       "at": [0.50, 0.50],
       "radius": [0.20, 0.26],
       "lookMode": "recenter",

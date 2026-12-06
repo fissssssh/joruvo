@@ -793,12 +793,12 @@
                                     <ColumnDefinition Width="264" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,22,0">
-                                    <TextBlock Text="HUD 显示键位状态" Style="{StaticResource RowLabel}" />
-                                    <TextBlock Text="在统计 HUD 中显示当前配置、按键层和活动指针数量。"
+                                    <TextBlock Text="HUD 显示输入模式" Style="{StaticResource RowLabel}" />
+                                    <TextBlock Text="在统计 HUD 中显示直控/键位状态、当前配置和活动指针数量。"
                                                Style="{StaticResource RowHelp}" />
                                 </StackPanel>
                                 <CheckBox x:Name="KeymapHudToggle"
-                                          AutomationProperties.Name="HUD 显示键位状态"
+                                          AutomationProperties.Name="HUD 显示输入模式"
                                           Style="{StaticResource ToggleSwitch}"
                                           Grid.Column="1"
                                           HorizontalAlignment="Right"

@@ -230,11 +230,36 @@ public sealed class MouseLookController
         }
     }
 
+    /// <summary>
+    /// Re-presses the camera finger at its current position without changing the offset. Android
+    /// cancels an injected touch gesture when a physical touch starts on the device, while the
+    /// scrcpy server still believes the old finger is down and drops subsequent MOVE-only events.
+    /// A lift and press resets that state so the next movement reaches the device again.
+    /// </summary>
+    public void Rebase()
+    {
+        lock (_gate)
+        {
+            if (!_active || !_screen.IsValid)
+            {
+                return;
+            }
+
+            _sink.TouchUp(Options.PointerId, _lastX, _lastY, _screen.Width, _screen.Height);
+            _sink.TouchDown(Options.PointerId, _lastX, _lastY, _screen.Width, _screen.Height);
+            _downWithoutMove = true;
+        }
+    }
+
     /// <summary>Emits the current virtual finger position when it changed by at least one pixel.</summary>
     private void EmitPositionLocked()
     {
-        var x = Math.Clamp(_centerX + (int)Math.Round(_offsetX), 0, _screen.Width - 1);
-        var y = Math.Clamp(_centerY + (int)Math.Round(_offsetY), 0, _screen.Height - 1);
+        // Round half away from zero, not to-even. With sensitivity < 1 a controlled offset lands
+        // exactly on .5 very often; banker's rounding then emits two pixels at one batch and none
+        // at the next, which reads as a periodic camera judder. Half-away keeps the pixel steps
+        // evenly spaced.
+        var x = Math.Clamp(_centerX + (int)Math.Round(_offsetX, MidpointRounding.AwayFromZero), 0, _screen.Width - 1);
+        var y = Math.Clamp(_centerY + (int)Math.Round(_offsetY, MidpointRounding.AwayFromZero), 0, _screen.Height - 1);
         if (x == _lastX && y == _lastY)
         {
             // Clamp keeps the finger down at the edge; do not flood the control channel with
