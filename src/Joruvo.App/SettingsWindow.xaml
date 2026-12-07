@@ -685,18 +685,6 @@
                                           Checked="OnControlInputChanged"
                                           Unchecked="OnControlInputChanged" />
                             </Grid>
-
-                            <Border Background="{StaticResource InfoSoftBrush}"
-                                    BorderBrush="{StaticResource BorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="8"
-                                    Padding="12,9"
-                                    Margin="0,14,0,0">
-                                <TextBlock Text="视角灵敏度与反转在键位编辑器的 FPS / lookPad 按钮属性里设置；进入视角会自动锁定光标。"
-                                           Style="{StaticResource Caption}"
-                                           Foreground="{StaticResource MutedBrush}"
-                                           TextWrapping="Wrap" />
-                            </Border>
                         </StackPanel>
                     </Border>
 
