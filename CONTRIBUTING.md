@@ -41,13 +41,17 @@ dotnet test tests\Joruvo.Keymap.Tests\Joruvo.Keymap.Tests.csproj
 
 签署方式（一次性，此后所有贡献自动适用）：
 
-- **个人**：在首次 Pull Request 中评论以下一行，由 CLA 助手记录：
+- **个人**：在需要签署的 PR 中评论以下一行：
 
-  ```
+  ```text
   I have read the CLA Document and I hereby sign the CLA
   ```
 
+  CLA 工作流会核对 PR 作者本人的评论，并设置 `CLA` 状态检查：未签署时为失败，签署后自动通过，同时给该 PR 加上 `cla-signed` 标签。之后同一作者的 PR 会自动通过，无需重复评论。`main` 的分支保护要求 `CLA` 检查通过。
+
 - **法人 / 组织**：按 [CLA.md](CLA.md#7-实体-cla) 准备实体版本，通过仓库主页的联系方式发送给维护者。
+
+维护者可在 Actions 中手动运行 `CLA` 工作流并填入 PR 编号，为历史 PR 补检。
 
 ## 许可与第三方代码规则
 
