@@ -15,7 +15,7 @@ public sealed class DependencyInstallTests
         var handler = new StubHttpMessageHandler()
             .AddText(DependencySources.FfmpegChecksumsUri, checksums)
             .Add(DependencySources.FfmpegArchiveUri, zip);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
         var progress = new RecordingProgress();
 
         var result = await manager.EnsureAsync(DependencyKind.Ffmpeg, force: true, progress);
@@ -48,7 +48,7 @@ public sealed class DependencyInstallTests
         var handler = new StubHttpMessageHandler()
             .AddText(DependencySources.FfmpegChecksumsUri, checksums)
             .Add(DependencySources.FfmpegArchiveUri, zip);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.Ffmpeg, force: true);
 
@@ -69,7 +69,7 @@ public sealed class DependencyInstallTests
         var handler = new StubHttpMessageHandler()
             .AddText(DependencySources.FfmpegChecksumsUri, checksums)
             .Add(DependencySources.FfmpegArchiveUri, zip);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.Ffmpeg, force: true);
 
@@ -95,7 +95,7 @@ public sealed class DependencyInstallTests
         var handler = new StubHttpMessageHandler()
             .AddText(DependencySources.AndroidRepositoryUri, xml)
             .Add(archiveUri, zip);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.Adb, force: true);
 
@@ -127,7 +127,7 @@ public sealed class DependencyInstallTests
         var handler = new StubHttpMessageHandler()
             .AddText(DependencySources.AndroidRepositoryUri, xml)
             .Add(archiveUri, zip);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.Adb, force: true);
 
@@ -151,7 +151,7 @@ public sealed class DependencyInstallTests
 
         var handler = new StubHttpMessageHandler()
             .Add(DependencySources.ScrcpyServerUri, jar);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.ScrcpyServer, force: true);
 
@@ -173,7 +173,7 @@ public sealed class DependencyInstallTests
 
         var handler = new StubHttpMessageHandler()
             .Add(DependencySources.ScrcpyServerUri, jar);
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.ScrcpyServer, force: true);
 
@@ -189,7 +189,7 @@ public sealed class DependencyInstallTests
         Directory.CreateDirectory(DependencyPaths.AdbDirectory);
         File.WriteAllBytes(DependencyPaths.AdbExecutable, [0x4D, 0x5A]);
         var handler = new StubHttpMessageHandler();
-        using var manager = new DependencyManager(handler);
+        using var manager = new DependencyManager(handler, DependencySourceMode.Official);
 
         var result = await manager.EnsureAsync(DependencyKind.Adb);
 

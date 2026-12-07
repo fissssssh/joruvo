@@ -34,7 +34,7 @@ public partial class App : Application
     public string EffectiveAdbPath { get; private set; } = "adb";
 
     /// <summary>Downloads missing adb/FFmpeg/scrcpy-server into the per-user dependency folder.</summary>
-    public DependencyManager Dependencies { get; } = new();
+    public DependencyManager Dependencies { get; private set; } = null!;
 
     /// <summary>Latest successful check of this run; null until a check completes or after a restart.</summary>
     public UpdateCheckResult? LastUpdateResult { get; private set; }
@@ -75,6 +75,10 @@ public partial class App : Application
 
         Options = AppOptions.Parse();
         Settings = AppSettings.Load();
+        Dependencies = new DependencyManager(sourceMode: Settings.Dependencies.Source);
+        WriteLog(
+            "dependency source: " +
+            DependencySourceModes.Describe(DependencySourceModes.Resolve(Settings.Dependencies.Source)));
 
         // Never let a failed download prevent the app from opening: the regular error cards remain
         // available and the user can retry from the device manager.
@@ -114,7 +118,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        Dependencies.Dispose();
+        Dependencies?.Dispose();
         _updateHttp?.Dispose();
         _singleInstance?.Dispose();
         _singleInstance = null;

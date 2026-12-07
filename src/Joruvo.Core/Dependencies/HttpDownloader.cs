@@ -44,7 +44,7 @@ public sealed class HttpDownloader
                 progress?.Report(new DependencyProgress(
                     kind,
                     DependencyPhase.Preparing,
-                    $"retry {attempt}/{MaxAttempts} after {delay.TotalSeconds:0}s"));
+                    $"第 {attempt}/{MaxAttempts} 次重试，{delay.TotalSeconds:0} 秒后继续"));
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
 
@@ -152,7 +152,8 @@ public sealed class HttpDownloader
             received);
     }
 
-    private static bool IsTransient(HttpRequestException exception)
+    /// <summary>True when retrying the same URL may succeed (network error, timeout, 408/429/5xx).</summary>
+    internal static bool IsTransient(HttpRequestException exception)
     {
         if (exception.StatusCode is not { } status)
         {

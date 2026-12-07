@@ -438,11 +438,24 @@ internal static class Program
             return 2;
         }
 
-        using var manager = new DependencyManager();
+        var sourceText = GetOption(args, "--source");
+        DependencySourceMode sourceMode;
+        if (sourceText is null)
+        {
+            sourceMode = DependencySourceModes.FromEnvironment();
+        }
+        else if (!DependencySourceModes.TryParse(sourceText, out sourceMode))
+        {
+            Console.Error.WriteLine($"deps: unknown --source '{sourceText}' (expected auto or official).");
+            return 2;
+        }
+
+        using var manager = new DependencyManager(sourceMode: sourceMode);
         var statuses = kinds.Select(manager.Check).ToList();
 
         Console.WriteLine("Dependency folder: " + DependencyPaths.Root);
         Console.WriteLine("(downloaded there only; nothing is installed system-wide)");
+        Console.WriteLine("下载源：" + DependencySourceModes.Describe(sourceMode));
         Console.WriteLine();
 
         foreach (var status in statuses)
@@ -728,13 +741,18 @@ internal static class Program
                                 [--duration 300] [--serial <serial>] ...
               joruvo key     --code BACK [--serial <serial>] ...
               joruvo keymap  [profile.json | directory]
-              joruvo deps    [--check] [--force] [--kind adb,ffmpeg,scrcpy-server]
+              joruvo deps    [--check] [--force] [--source auto|official]
+                                [--kind adb,ffmpeg,scrcpy-server]
 
             Dependencies:
               adb, scrcpy-server and the FFmpeg shared DLLs are downloaded into the per-user
               dependency folder (%LOCALAPPDATA%\Joruvo\deps; override with JORUVO_DEPS).
               Nothing is installed system-wide. The app downloads missing pieces at startup;
               use `deps` for scripts/CI or to repair an installation.
+
+              --source auto (default) tries the domestic mirrors first and falls back to the
+              official Google/GitHub endpoints; --source official uses only the official ones.
+              JORUVO_DEP_SOURCE overrides the setting for one process.
 
             Wireless:
               Android 11+: enable "Wireless debugging", pair once with the pairing code, then connect

@@ -27,9 +27,12 @@ public sealed record DependencyInstallResult(
 /// <summary>
 /// Downloads, verifies and installs one dependency into <see cref="DependencyPaths.Root"/>.
 ///
-/// The install is staged: the archive is downloaded and extracted into <c>deps/.staging</c>, hashes
-/// are verified, and only then is the previous directory replaced. A failure or cancellation never
-/// leaves a half-installed dependency behind. A per-process semaphore plus a file lock make
+/// Sources are tried in the order of <see cref="DependencyDownloadPlan"/>: the domestic mirrors first
+/// in <see cref="DependencySourceMode.Auto"/>, then the official endpoints. Every candidate must pass
+/// the same hash checks, so a mirror can speed the download up but never change the bytes that are
+/// installed. The install is staged: the archive is downloaded and extracted into <c>deps/.staging</c>,
+/// hashes are verified, and only then is the previous directory replaced. A failure or cancellation
+/// never leaves a half-installed dependency behind. A per-process semaphore plus a file lock make
 /// concurrent installs from the app and CLI safe.
 /// </summary>
 public sealed class DependencyInstaller
@@ -41,11 +44,13 @@ public sealed class DependencyInstaller
 
     private readonly HttpClient _http;
     private readonly HttpDownloader _downloader;
+    private readonly Func<DependencySourceMode> _sourceMode;
 
-    public DependencyInstaller(HttpClient http)
+    public DependencyInstaller(HttpClient http, Func<DependencySourceMode> sourceMode)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _downloader = new HttpDownloader(_http);
+        _sourceMode = sourceMode ?? throw new ArgumentNullException(nameof(sourceMode));
     }
 
     public async Task<DependencyInstallResult> InstallAsync(
@@ -130,26 +135,60 @@ public sealed class DependencyInstaller
     private Task<DependencyInstallResult> InstallCoreAsync(
         DependencyKind kind,
         IProgress<DependencyProgress>? progress,
-        CancellationToken cancellationToken) => kind switch
+        CancellationToken cancellationToken)
     {
-        DependencyKind.Adb => InstallAdbAsync(progress, cancellationToken),
-        DependencyKind.Ffmpeg => InstallFfmpegAsync(progress, cancellationToken),
-        DependencyKind.ScrcpyServer => InstallServerAsync(progress, cancellationToken),
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
-    };
+        // The environment variable (JORUVO_DEP_SOURCE) wins over the configured mode.
+        var plan = DependencySources.CreatePlan(DependencySourceModes.Resolve(_sourceMode()));
+        return kind switch
+        {
+            DependencyKind.Adb => InstallAdbAsync(plan.Android, progress, cancellationToken),
+            DependencyKind.Ffmpeg => InstallFfmpegAsync(plan.GitHub, progress, cancellationToken),
+            DependencyKind.ScrcpyServer => InstallServerAsync(plan.GitHub, progress, cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+    }
 
     private async Task<DependencyInstallResult> InstallServerAsync(
+        IReadOnlyList<DependencyGitHubSource> sources,
         IProgress<DependencyProgress>? progress,
         CancellationToken cancellationToken)
     {
-        progress?.Report(new DependencyProgress(DependencyKind.ScrcpyServer, DependencyPhase.Preparing));
+        var failures = new List<string>(sources.Count);
+        foreach (var source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new DependencyProgress(
+                DependencyKind.ScrcpyServer,
+                DependencyPhase.Preparing,
+                "下载源：" + source.Name));
+            try
+            {
+                return await InstallServerFromAsync(source, progress, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (IsSourceFailure(ex))
+            {
+                failures.Add(DescribeFailure(source.Name, ex));
+            }
+        }
 
+        throw AggregateFailure("scrcpy-server", failures);
+    }
+
+    private async Task<DependencyInstallResult> InstallServerFromAsync(
+        DependencyGitHubSource source,
+        IProgress<DependencyProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         using var staging = StagingDirectory.Create(DependencyKind.ScrcpyServer);
         var stagedFile = Path.Combine(staging.RootPath, "scrcpy-server.jar");
         var downloaded = await _downloader
             .DownloadAsync(
                 DependencyKind.ScrcpyServer,
-                DependencySources.ScrcpyServerUri,
+                source.ScrcpyServer,
                 stagedFile,
                 progress,
                 cancellationToken)
@@ -161,7 +200,7 @@ public sealed class DependencyInstaller
             throw new DependencyException(
                 "scrcpy-server 校验失败：" +
                 $"期望 SHA-256 {DependencySources.ScrcpyServerSha256}，实际 {downloaded.Sha256}。" +
-                "请检查网络代理后重试。");
+                "请检查网络或代理后重试。");
         }
 
         progress?.Report(new DependencyProgress(DependencyKind.ScrcpyServer, DependencyPhase.Installing));
@@ -170,7 +209,7 @@ public sealed class DependencyInstaller
 
         RecordInstall(
             DependencyKind.ScrcpyServer,
-            DependencySources.ScrcpyServerUri,
+            source.ScrcpyServer,
             DependencySources.ScrcpyServerVersion,
             downloaded.Sha256);
 
@@ -184,20 +223,50 @@ public sealed class DependencyInstaller
     }
 
     private async Task<DependencyInstallResult> InstallAdbAsync(
+        IReadOnlyList<DependencyAndroidSource> sources,
         IProgress<DependencyProgress>? progress,
         CancellationToken cancellationToken)
     {
-        progress?.Report(new DependencyProgress(
-            DependencyKind.Adb,
-            DependencyPhase.Preparing,
-            "querying Android platform-tools index"));
+        var failures = new List<string>(sources.Count);
+        foreach (var source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new DependencyProgress(
+                DependencyKind.Adb,
+                DependencyPhase.Preparing,
+                "下载源：" + source.Name));
+            try
+            {
+                return await InstallAdbFromAsync(source, progress, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (IsSourceFailure(ex))
+            {
+                failures.Add(DescribeFailure(source.Name, ex));
+            }
+        }
 
+        throw AggregateFailure("adb", failures);
+    }
+
+    private async Task<DependencyInstallResult> InstallAdbFromAsync(
+        DependencyAndroidSource source,
+        IProgress<DependencyProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         AndroidArchive? archive = null;
         try
         {
-            var xml = await GetTextWithRetryAsync(DependencySources.AndroidRepositoryUri, cancellationToken)
+            progress?.Report(new DependencyProgress(
+                DependencyKind.Adb,
+                DependencyPhase.Preparing,
+                "正在读取 platform-tools 版本索引（" + source.Name + "）"));
+            var xml = await GetTextWithRetryAsync(source.RepositoryIndex, cancellationToken)
                 .ConfigureAwait(false);
-            archive = AndroidRepository.ParsePlatformToolsWindows(xml, DependencySources.AndroidRepositoryBaseUri);
+            archive = AndroidRepository.ParsePlatformToolsWindows(xml, source.RepositoryBase);
         }
         catch (Exception ex) when (ex is DependencyException or HttpRequestException or IOException or XmlException)
         {
@@ -205,15 +274,15 @@ public sealed class DependencyInstaller
             progress?.Report(new DependencyProgress(
                 DependencyKind.Adb,
                 DependencyPhase.Preparing,
-                "platform-tools index unavailable; using the latest archive"));
+                "版本索引不可用，改用最新压缩包（" + source.Name + "）"));
         }
 
-        var source = archive?.Uri ?? DependencySources.AndroidPlatformToolsLatestUri;
+        var sourceUri = archive?.Uri ?? source.PlatformToolsLatest;
         using var staging = StagingDirectory.Create(DependencyKind.Adb);
         var archivePath = Path.Combine(staging.RootPath, "platform-tools.zip");
 
         var downloaded = await _downloader
-            .DownloadAsync(DependencyKind.Adb, source, archivePath, progress, cancellationToken)
+            .DownloadAsync(DependencyKind.Adb, sourceUri, archivePath, progress, cancellationToken)
             .ConfigureAwait(false);
 
         if (downloaded.Size > MaxPlatformToolsZipBytes)
@@ -227,7 +296,7 @@ public sealed class DependencyInstaller
             throw new DependencyException(
                 "adb 压缩包校验失败：" +
                 $"期望 SHA-1 {expectedSha1}，实际 {downloaded.Sha1}。" +
-                "请检查网络代理后重试。");
+                "请检查网络或代理后重试。");
         }
 
         progress?.Report(new DependencyProgress(DependencyKind.Adb, DependencyPhase.Extracting));
@@ -252,7 +321,7 @@ public sealed class DependencyInstaller
         progress?.Report(new DependencyProgress(DependencyKind.Adb, DependencyPhase.Installing));
         ReplaceDirectory(extracted, DependencyPaths.AdbDirectory);
 
-        RecordInstall(DependencyKind.Adb, source, version, downloaded.Sha256);
+        RecordInstall(DependencyKind.Adb, sourceUri, version, downloaded.Sha256);
         progress?.Report(new DependencyProgress(DependencyKind.Adb, DependencyPhase.Completed));
         return new DependencyInstallResult(
             DependencyKind.Adb,
@@ -263,15 +332,46 @@ public sealed class DependencyInstaller
     }
 
     private async Task<DependencyInstallResult> InstallFfmpegAsync(
+        IReadOnlyList<DependencyGitHubSource> sources,
+        IProgress<DependencyProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var failures = new List<string>(sources.Count);
+        foreach (var source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new DependencyProgress(
+                DependencyKind.Ffmpeg,
+                DependencyPhase.Preparing,
+                "下载源：" + source.Name));
+            try
+            {
+                return await InstallFfmpegFromAsync(source, progress, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (IsSourceFailure(ex))
+            {
+                failures.Add(DescribeFailure(source.Name, ex));
+            }
+        }
+
+        throw AggregateFailure("FFmpeg", failures);
+    }
+
+    private async Task<DependencyInstallResult> InstallFfmpegFromAsync(
+        DependencyGitHubSource source,
         IProgress<DependencyProgress>? progress,
         CancellationToken cancellationToken)
     {
         progress?.Report(new DependencyProgress(
             DependencyKind.Ffmpeg,
             DependencyPhase.Preparing,
-            "fetching published SHA-256 checksums"));
+            "正在获取 FFmpeg 校验文件（" + source.Name + "）"));
 
-        var checksums = await GetTextWithRetryAsync(DependencySources.FfmpegChecksumsUri, cancellationToken)
+        var checksums = await GetTextWithRetryAsync(source.FfmpegChecksums, cancellationToken)
             .ConfigureAwait(false);
         var fileName = Path.GetFileName(DependencySources.FfmpegArchiveUri.LocalPath);
         var expectedSha256 = FindChecksum(checksums, fileName) ?? throw new DependencyException(
@@ -282,7 +382,7 @@ public sealed class DependencyInstaller
         var downloaded = await _downloader
             .DownloadAsync(
                 DependencyKind.Ffmpeg,
-                DependencySources.FfmpegArchiveUri,
+                source.FfmpegArchive,
                 archivePath,
                 progress,
                 cancellationToken)
@@ -299,7 +399,7 @@ public sealed class DependencyInstaller
             throw new DependencyException(
                 "FFmpeg 校验失败：" +
                 $"期望 SHA-256 {expectedSha256}，实际 {downloaded.Sha256}。" +
-                "请检查网络代理后重试。");
+                "请检查网络或代理后重试。");
         }
 
         progress?.Report(new DependencyProgress(DependencyKind.Ffmpeg, DependencyPhase.Extracting));
@@ -324,7 +424,7 @@ public sealed class DependencyInstaller
         progress?.Report(new DependencyProgress(DependencyKind.Ffmpeg, DependencyPhase.Installing));
         ReplaceDirectory(extracted, DependencyPaths.FfmpegDirectory);
 
-        RecordInstall(DependencyKind.Ffmpeg, DependencySources.FfmpegArchiveUri, "9.1", downloaded.Sha256);
+        RecordInstall(DependencyKind.Ffmpeg, source.FfmpegArchive, "9.1", downloaded.Sha256);
         progress?.Report(new DependencyProgress(DependencyKind.Ffmpeg, DependencyPhase.Completed));
         return new DependencyInstallResult(
             DependencyKind.Ffmpeg,
@@ -466,8 +566,9 @@ public sealed class DependencyInstaller
 
                 return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (HttpRequestException ex)
+            catch (HttpRequestException ex) when (HttpDownloader.IsTransient(ex))
             {
+                // A 4xx from one mirror must fail over immediately instead of being retried.
                 lastError = ex;
             }
             catch (IOException ex)
@@ -479,6 +580,39 @@ public sealed class DependencyInstaller
         throw new DependencyException(
             $"无法获取 {uri}" + (lastError is null ? string.Empty : $"（{lastError.Message}）"),
             lastError ?? new InvalidOperationException("request failed"));
+    }
+
+    /// <summary>True for failures that another mirror might not have (network, HTTP, corrupt payload).</summary>
+    private static bool IsSourceFailure(Exception exception)
+    {
+        return exception is DependencyException
+            or HttpRequestException
+            or IOException
+            or InvalidDataException
+            or XmlException
+            or NotSupportedException
+            or OperationCanceledException
+            or TimeoutException;
+    }
+
+    private static string DescribeFailure(string sourceName, Exception exception)
+    {
+        var message = exception is OperationCanceledException or TimeoutException
+            ? "连接超时"
+            : exception.Message;
+        return sourceName + "：" + message;
+    }
+
+    private static DependencyException AggregateFailure(string displayName, IReadOnlyList<string> failures)
+    {
+        if (failures.Count == 0)
+        {
+            return new DependencyException(displayName + " 下载失败。");
+        }
+
+        return new DependencyException(
+            $"{displayName} 下载失败，已尝试 {failures.Count} 个下载源：" +
+            string.Join("；", failures));
     }
 
     private static async Task<FileStream> AcquireLockAsync(CancellationToken cancellationToken)

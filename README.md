@@ -16,7 +16,7 @@
 - **设备**：设备管理器、USB / Wi-Fi 连接、Android 11+ 配对码配对、mDNS 发现、USB 转 Wi-Fi。
 - **键位映射**：JSON Schema、严格校验、热加载、12 种可视化按钮类型、圆形摇杆、相对视角、拟人随机、投屏内联编辑器与画面叠加；未加载配置时自动切回直控。
 - **录制/回放**：`.joruvo` 原始视频流录制与离线回放，断线重连后自动轮转文件。
-- **部署**：自包含单文件发布、Inno Setup 安装包、诊断导出；adb / FFmpeg / scrcpy-server 可按需自动下载。
+- **部署**：自包含单文件发布、Inno Setup 安装包、诊断导出；adb / FFmpeg / scrcpy-server 可按需自动下载，默认国内镜像优先、失败回退官方源。
 - **启动**：同一 Windows 会话只允许一个 Joruvo 实例；重复启动会提示切换到已打开的窗口后退出，避免并发写设置或依赖目录。
 - **更新**：启动设备管理器时检查 GitHub Releases 的新版本；发现更新后可直接下载安装包并校验 SHA-256，安全更新与强制更新版本会在界面上提示；设置页可关闭自动检查或手动检查。
 
@@ -26,6 +26,7 @@
 - .NET 10 SDK（仅从源码构建时需要）；发布包为自包含单文件，不需要预装 .NET。
 - 手机开启 USB 调试；部分机型还需要开启“USB 调试（安全设置）”。
 - 首次运行需要网络：缺失的 adb、FFmpeg、scrcpy-server 会下载到 `%LOCALAPPDATA%\Joruvo\deps`。
+  默认“自动”先走国内镜像（腾讯云 Android SDK、GitHub 加速），失败后回退官方源；可在“运行依赖”对话框或 `joruvo deps --source official` 切换。
   也可以提前执行 `joruvo deps`，或用 `--no-dep-download` 关闭自动下载并手动放置 `tools/`。
 
 > 下文用 `joruvo` 代指 CLI。从源码运行时等价于
@@ -177,7 +178,7 @@ joruvo keymap keymaps
 
 ```text
 %LOCALAPPDATA%\Joruvo\
-  settings.json     设置（含更新检查状态）
+  settings.json     设置（含更新检查状态与依赖下载源）
   app.log           运行日志
   keymaps\          键位配置
   deps\             adb / FFmpeg / scrcpy-server（自动下载）
@@ -186,6 +187,7 @@ joruvo keymap keymaps
 
 - `JORUVO_DATA_DIR`：重定向设置、日志、键位目录与更新安装包。
 - `JORUVO_DEPS`：单独重定向依赖目录。
+- `JORUVO_DEP_SOURCE`：依赖下载源，`auto`（默认，国内优先、失败回退官方）或 `official`。
 - `--log`、`--ffmpeg`、`--adb`、`--server`：覆盖对应路径。
 
 依赖来源、校验、离线部署与发布流程见 [依赖与发布](docs/依赖与发布.md)。

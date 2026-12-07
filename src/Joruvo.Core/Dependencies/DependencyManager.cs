@@ -21,8 +21,11 @@ public sealed class DependencyManager : IDisposable
     }
 
     /// <summary>Creates a manager; a custom handler makes the download paths unit-testable.</summary>
-    public DependencyManager(HttpMessageHandler? handler)
+    public DependencyManager(
+        HttpMessageHandler? handler = null,
+        DependencySourceMode sourceMode = DependencySourceMode.Auto)
     {
+        SourceMode = sourceMode;
         _client = handler is null
             ? DependencyHttp.CreateClient()
             : new HttpClient(handler, disposeHandler: false)
@@ -30,8 +33,16 @@ public sealed class DependencyManager : IDisposable
                 Timeout = TimeSpan.FromMinutes(30),
             };
 
-        _installer = new DependencyInstaller(_client);
+        // The installer reads the mode per install, so changing it affects the next retry.
+        _installer = new DependencyInstaller(_client, () => SourceMode);
     }
+
+    /// <summary>
+    /// Configured download source. <see cref="DependencySourceMode.Auto"/> tries the domestic mirrors
+    /// first and falls back to the official endpoints; the <c>JORUVO_DEP_SOURCE</c> environment
+    /// variable overrides this value for one process.
+    /// </summary>
+    public DependencySourceMode SourceMode { get; set; }
 
     public DependencyStatus Check(DependencyKind kind) => DependencyProbe.Check(kind);
 
