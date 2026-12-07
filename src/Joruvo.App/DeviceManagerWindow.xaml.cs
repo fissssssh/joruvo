@@ -683,10 +683,15 @@ public partial class DeviceManagerWindow : Window
         try
         {
             var result = await _adb.DisconnectAsync(item.Serial).ConfigureAwait(true);
-            ScanStatusText.Text = result.Success
-                ? $"已断开 {item.Serial}"
-                : result.CombinedOutput.Trim();
-            await RefreshAsync(userInitiated: false);
+            await RefreshAsync(userInitiated: false).ConfigureAwait(true);
+
+            var stillListed = _items.Any(device =>
+                string.Equals(device.Serial, item.Serial, StringComparison.Ordinal));
+            ScanStatusText.Text = result.Success && stillListed
+                ? "已请求断开；手机仍开启无线调试时 adb 会自动重连。彻底断开请在手机上关闭无线调试。"
+                : result.Success
+                    ? $"已断开 {item.Serial}"
+                    : result.CombinedOutput.Trim();
         }
         catch (Exception ex)
         {
