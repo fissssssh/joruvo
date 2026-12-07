@@ -4,7 +4,7 @@
 ; The result is dist\installer\Joruvo-<version>-setup.exe
 
 #define AppName "Joruvo"
-#define AppVersion "0.6.2"
+#define AppVersion "0.7.0"
 #define AppPublisher "Joruvo"
 #define AppExeName "Joruvo.exe"
 #define SourceDir "..\dist\Joruvo"
