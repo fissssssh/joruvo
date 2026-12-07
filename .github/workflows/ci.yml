@@ -1,0 +1,48 @@
+name: CI
+
+# Build and test on pushes to the shared branches and on every pull request.
+# `main` uses the "Build and test" job as a required status check.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # TreatWarningsAsErrors is set in Directory.Build.props, so warnings fail here too.
+      - name: Build
+        run: dotnet build Joruvo.slnx
+
+      - name: Test Joruvo.Core.Tests
+        run: dotnet test tests\Joruvo.Core.Tests\Joruvo.Core.Tests.csproj --no-build
+
+      - name: Test Joruvo.App.Tests
+        run: dotnet test tests\Joruvo.App.Tests\Joruvo.App.Tests.csproj --no-build
+
+      - name: Test Joruvo.Media.Tests
+        run: dotnet test tests\Joruvo.Media.Tests\Joruvo.Media.Tests.csproj --no-build
+
+      - name: Test Joruvo.Keymap.Tests
+        run: dotnet test tests\Joruvo.Keymap.Tests\Joruvo.Keymap.Tests.csproj --no-build
