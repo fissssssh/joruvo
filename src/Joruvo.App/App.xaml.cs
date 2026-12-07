@@ -1,20 +1,28 @@
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Threading;
 using Joruvo.Core.Adb;
 using Joruvo.Core.Dependencies;
+using Joruvo.Core.Updates;
 
 namespace Joruvo.App;
 
 public partial class App : Application
 {
     private const string NoDependencyDownloadVariable = "JORUVO_NO_DEP_DOWNLOAD";
+    private const string NoUpdateCheckVariable = "JORUVO_NO_UPDATE_CHECK";
 
     private static readonly string LogPath = AppPaths.DefaultLogFile;
+    private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(24);
+
+    private readonly SemaphoreSlim _updateGate = new(1, 1);
 
     private DeviceManagerWindow? _manager;
     private MainWindow? _mirror;
     private SettingsWindow? _settingsWindow;
+    private HttpClient? _updateHttp;
+    private bool _mandatoryUpdatePrompted;
     private bool _quitting;
     private bool _switchToManager;
 
@@ -26,6 +34,13 @@ public partial class App : Application
 
     /// <summary>Downloads missing adb/FFmpeg/scrcpy-server into the per-user dependency folder.</summary>
     public DependencyManager Dependencies { get; } = new();
+
+    /// <summary>Latest successful check of this run; null until a check completes or after a restart.</summary>
+    public UpdateCheckResult? LastUpdateResult { get; private set; }
+
+    /// <summary>True when the command line or environment disables every update request.</summary>
+    public bool UpdateChecksDisabled =>
+        Options.NoUpdateCheck || IsEnvironmentFlagEnabled(NoUpdateCheckVariable);
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -75,6 +90,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Dependencies.Dispose();
+        _updateHttp?.Dispose();
         base.OnExit(e);
     }
 
@@ -151,6 +167,180 @@ public partial class App : Application
             statuses.Select(status => status.Present
                 ? $"{status.Id}={status.Path}"
                 : $"{status.Id}=missing"));
+    }
+
+    /// <summary>
+    /// Checks GitHub Releases for a newer version. Automatic checks are silent and throttled to once
+    /// per day; manual checks always run and return a user-facing error on failure. A cached
+    /// mandatory version bypasses the interval so a fresh policy decision is used before prompting.
+    /// </summary>
+    public async Task<UpdateCheckResult?> CheckForUpdatesAsync(
+        bool manual,
+        bool ignoreInterval = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (UpdateChecksDisabled)
+        {
+            return manual
+                ? UpdateCheckResult.Failed(AppVersion.Current, "更新检查已被命令行参数或环境变量关闭。")
+                : null;
+        }
+
+        if (!manual && !Settings.Update.AutoCheck)
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (!manual && !ignoreInterval &&
+            Settings.Update.LastCheckUtc is { } lastCheck &&
+            lastCheck <= now &&
+            now - lastCheck < UpdateCheckInterval)
+        {
+            return null;
+        }
+
+        await _updateGate.WaitAsync(cancellationToken);
+        try
+        {
+            _updateHttp ??= UpdateHttp.CreateClient(AppVersion.Current);
+            var checker = new UpdateChecker(_updateHttp);
+            UpdateCheckResult result;
+            try
+            {
+                result = await checker.CheckAsync(AppVersion.Current, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                result = UpdateCheckResult.Failed(AppVersion.Current, "更新检查失败：" + ex.Message);
+            }
+
+            if (result.Status != UpdateCheckStatus.Failed)
+            {
+                LastUpdateResult = result;
+                Settings.Update.LastCheckUtc = DateTimeOffset.UtcNow;
+                CacheUpdateResult(result);
+                Settings.Save();
+            }
+
+            WriteLog("update check: " + DescribeUpdateResult(result));
+            return result;
+        }
+        finally
+        {
+            _updateGate.Release();
+        }
+    }
+
+    /// <summary>Rebuilds the last seen release from settings without a network request.</summary>
+    public UpdateCheckResult? GetCachedUpdateResult()
+    {
+        var update = Settings.Update;
+        if (!JoruvoVersion.TryParse(update.LatestVersion, out var latest) ||
+            latest <= AppVersion.Current)
+        {
+            return null;
+        }
+
+        var minimum = JoruvoVersion.TryParse(update.MinimumVersion, out var parsedMinimum)
+            ? parsedMinimum
+            : (JoruvoVersion?)null;
+        if (minimum is { } invalidMinimum && invalidMinimum > latest)
+        {
+            minimum = null;
+        }
+        var page = Uri.TryCreate(update.ReleaseUrl, UriKind.Absolute, out var parsedPage) &&
+                   (parsedPage.Scheme == Uri.UriSchemeHttps || parsedPage.Scheme == Uri.UriSchemeHttp)
+            ? parsedPage
+            : UpdateChecker.DefaultReleasePage;
+        var release = new UpdateRelease(
+            latest,
+            "Joruvo " + latest,
+            string.Empty,
+            page,
+            null,
+            update.Security ? UpdateSeverity.Security : UpdateSeverity.Normal,
+            minimum);
+
+        return UpdateCheckResult.Available(AppVersion.Current, release);
+    }
+
+    /// <summary>Shows release notes for an optional update.</summary>
+    public void ShowUpdateDetails(Window owner, UpdateCheckResult result)
+    {
+        if (result.Release is null)
+        {
+            return;
+        }
+
+        var window = new UpdateWindow(result, mandatory: false)
+        {
+            Owner = owner,
+        };
+        window.ShowDialog();
+    }
+
+    /// <summary>
+    /// Blocks further use behind a mandatory update prompt. The release page is opened in the
+    /// default browser; closing the dialog exits the application. A failed check never reaches this
+    /// method, so an offline machine can still start.
+    /// </summary>
+    public void PromptMandatoryUpdate(Window owner, UpdateCheckResult result)
+    {
+        if (_mandatoryUpdatePrompted || result.Release is null)
+        {
+            return;
+        }
+
+        _mandatoryUpdatePrompted = true;
+        WriteLog("update: mandatory update prompt shown for " + result.Release.Version);
+        var window = new UpdateWindow(result, mandatory: true)
+        {
+            Owner = owner,
+        };
+        window.ShowDialog();
+        WriteLog("update: mandatory update prompt closed; exiting");
+        RequestQuit();
+    }
+
+    private void CacheUpdateResult(UpdateCheckResult result)
+    {
+        var update = Settings.Update;
+        if (result.Status == UpdateCheckStatus.UpToDate)
+        {
+            update.LatestVersion = null;
+            update.MinimumVersion = null;
+            update.ReleaseUrl = null;
+            update.Security = false;
+            return;
+        }
+
+        if (result.Release is not { } release)
+        {
+            return;
+        }
+
+        update.LatestVersion = release.Version.ToString();
+        update.MinimumVersion = release.MinimumVersion?.ToString();
+        update.ReleaseUrl = release.ReleasePage.AbsoluteUri;
+        update.Security = release.Severity == UpdateSeverity.Security;
+    }
+
+    private static string DescribeUpdateResult(UpdateCheckResult result)
+    {
+        return result.Status switch
+        {
+            UpdateCheckStatus.UpToDate => "up to date (" + result.CurrentVersion + ")",
+            UpdateCheckStatus.UpdateAvailable =>
+                $"available {result.Release?.Version} (current {result.CurrentVersion})",
+            UpdateCheckStatus.Mandatory =>
+                $"mandatory {result.Release?.Version} (current {result.CurrentVersion})",
+            _ => "failed: " + result.Error,
+        };
     }
 
     private static bool IsEnvironmentFlagEnabled(string name)

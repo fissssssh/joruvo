@@ -17,6 +17,7 @@
 - **键位映射**：JSON Schema、严格校验、热加载、12 种可视化按钮类型、圆形摇杆、相对视角、拟人随机、投屏内联编辑器与画面叠加；未加载配置时自动切回直控。
 - **录制/回放**：`.joruvo` 原始视频流录制与离线回放，断线重连后自动轮转文件。
 - **部署**：自包含单文件发布、Inno Setup 安装包、诊断导出；adb / FFmpeg / scrcpy-server 可按需自动下载。
+- **更新**：启动设备管理器时检查 GitHub Releases 的新版本；安全更新与强制更新版本会在界面上提示，设置页可关闭自动检查或手动检查。
 
 ## 环境要求
 
@@ -112,6 +113,7 @@ joruvo tcpip --serial emulator-5554
 | `--log <file>` | 日志路径 |
 | `--ffmpeg <dir>` | FFmpeg DLL 目录 |
 | `--no-dep-download` | 跳过启动时依赖自动下载 |
+| `--no-update-check` | 关闭自动与手动更新检查（也不访问 GitHub） |
 
 命令行只覆盖显式给出的项；其余来自设置页。设置优先级：命令行 > `settings.json` > 内置默认值。
 
@@ -167,13 +169,13 @@ joruvo keymap keymaps
 
 ## 设置与数据目录
 
-`F3` 打开设置页，分为视频、音频、设备与连接、控制与输入、键位映射、窗口与呈现、本机播放。
+`F3` 打开设置页，分为视频、音频、设备与连接、控制与输入、键位映射、窗口与呈现、本机播放、更新。
 本地音量/静音/缓冲、HUD、键位选择即时生效；视频参数可通过“立即应用”重连当前会话；
 呈现方式与垂直同步需要新窗口。完整说明见 [设置与窗口](docs/设置与窗口.md)。
 
 ```text
 %LOCALAPPDATA%\Joruvo\
-  settings.json     设置
+  settings.json     设置（含更新检查状态）
   app.log           运行日志
   keymaps\          键位配置
   deps\             adb / FFmpeg / scrcpy-server（自动下载）

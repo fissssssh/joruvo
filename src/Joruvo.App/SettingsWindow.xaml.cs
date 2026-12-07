@@ -3,8 +3,10 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Joruvo.App.Interop;
+using Joruvo.Core.Updates;
 using Joruvo.Keymap;
 
 namespace Joruvo.App;
@@ -16,16 +18,20 @@ namespace Joruvo.App;
 public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
+    private readonly App _app;
     private readonly bool _sessionActive;
     private bool _loading;
     private bool _fadePlayed;
     private bool _sectionNavReady;
     private bool _syncingSectionNav;
+    private bool _checkingUpdate;
+    private UpdateCheckResult? _lastUpdateResult;
 
     public SettingsWindow(AppSettings settings, bool sessionActive = false)
     {
         InitializeComponent();
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _app = (App)Application.Current;
         _sessionActive = sessionActive;
         SessionHint.Visibility = sessionActive ? Visibility.Visible : Visibility.Collapsed;
         ApplyNowToggle.Visibility = sessionActive ? Visibility.Visible : Visibility.Collapsed;
@@ -86,6 +92,12 @@ public partial class SettingsWindow : Window
         UpdateControlDependencies();
         UpdateCodecHint();
         UpdateEffectiveHint();
+
+        CurrentVersionText.Text = AppVersion.Display;
+        UpdateAutoCheckToggle.IsChecked = _settings.Update.AutoCheck;
+        _lastUpdateResult = _app.LastUpdateResult ?? _app.GetCachedUpdateResult();
+        RefreshUpdateStatus();
+
         _sectionNavReady = true;
     }
 
@@ -665,10 +677,115 @@ public partial class SettingsWindow : Window
             "本次配置预览：" + form.Describe() + $" · {renderer} · {window}{localAudio} · 输入 {input}{keymap}。" + apply;
     }
 
+    private void RefreshUpdateStatus()
+    {
+        if (_lastUpdateResult is { } result)
+        {
+            ShowUpdateStatus(result);
+            return;
+        }
+
+        UpdateStatusText.Text = _settings.Update.LastCheckUtc is { } lastCheck
+            ? "上次检查：" + lastCheck.ToLocalTime().ToString("yyyy-MM-dd HH:mm") + "。"
+            : "尚未检查更新。";
+        UpdateStatusText.Foreground = (Brush)FindResource("MutedBrush");
+        ViewUpdateButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowUpdateStatus(UpdateCheckResult result)
+    {
+        switch (result.Status)
+        {
+            case UpdateCheckStatus.UpToDate:
+                UpdateStatusText.Text = $"已是最新版本 {result.CurrentVersion}。";
+                UpdateStatusText.Foreground = (Brush)FindResource("LiveBrush");
+                break;
+            case UpdateCheckStatus.UpdateAvailable when result.Release is { } available:
+                UpdateStatusText.Text = $"发现新版本 {available.Version}" +
+                                        (available.Severity == UpdateSeverity.Security
+                                            ? "（安全更新）。"
+                                            : "。");
+                UpdateStatusText.Foreground = (Brush)FindResource("AccentBrush");
+                break;
+            case UpdateCheckStatus.Mandatory when result.Release is { } required:
+                UpdateStatusText.Text = $"{required.Version} 为强制更新版本，请更新后继续使用。";
+                UpdateStatusText.Foreground = (Brush)FindResource("WarningBrush");
+                break;
+            default:
+                UpdateStatusText.Text = result.Error ?? "检查更新失败。";
+                UpdateStatusText.Foreground = (Brush)FindResource("DangerBrush");
+                break;
+        }
+
+        ViewUpdateButton.Visibility = result.HasUpdate && result.Release is not null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_checkingUpdate)
+        {
+            return;
+        }
+
+        _checkingUpdate = true;
+        CheckUpdateButton.IsEnabled = false;
+        CheckUpdateButton.Content = "检查中…";
+        UpdateStatusText.Text = "正在检查 GitHub Releases…";
+        UpdateStatusText.Foreground = (Brush)FindResource("MutedBrush");
+        try
+        {
+            var result = await _app.CheckForUpdatesAsync(manual: true);
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            if (result is null)
+            {
+                UpdateStatusText.Text = "未执行更新检查。";
+                UpdateStatusText.Foreground = (Brush)FindResource("MutedBrush");
+                return;
+            }
+
+            _lastUpdateResult = result;
+            ShowUpdateStatus(result);
+        }
+        catch (Exception ex)
+        {
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            UpdateStatusText.Text = "检查更新失败：" + ex.Message;
+            UpdateStatusText.Foreground = (Brush)FindResource("DangerBrush");
+        }
+        finally
+        {
+            _checkingUpdate = false;
+            if (IsLoaded)
+            {
+                CheckUpdateButton.IsEnabled = true;
+                CheckUpdateButton.Content = "立即检查";
+            }
+        }
+    }
+
+    private void OnViewUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_lastUpdateResult is { Release: not null } result)
+        {
+            _app.ShowUpdateDetails(this, result);
+        }
+    }
+
     private void OnRestoreDefaultsClick(object sender, RoutedEventArgs e)
     {
         ShowError(null);
         ApplyToForm(new MirrorSettings());
+        UpdateAutoCheckToggle.IsChecked = true;
         UpdateAudioDependencies();
         UpdateControlDependencies();
         UpdateCodecHint();
@@ -681,10 +798,13 @@ public partial class SettingsWindow : Window
         form.Normalize();
 
         var previous = _settings.Mirror;
+        var previousAutoCheck = _settings.Update.AutoCheck;
         _settings.Mirror = form;
+        _settings.Update.AutoCheck = UpdateAutoCheckToggle.IsChecked == true;
         if (!_settings.Save())
         {
             _settings.Mirror = previous;
+            _settings.Update.AutoCheck = previousAutoCheck;
             ShowError(
                 "无法写入设置文件。请检查 " + AppSettings.FilePath +
                 " 是否可写，或设置环境变量 JORUVO_DATA_DIR 到可写目录后重试。");

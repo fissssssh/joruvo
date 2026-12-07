@@ -103,9 +103,9 @@
             </StackPanel>
         </Grid>
 
-        <!-- Inline error banner -->
+        <!-- Inline banners -->
+        <StackPanel Grid.Row="1">
         <Border x:Name="Banner"
-                Grid.Row="1"
                 Visibility="Collapsed"
                 CornerRadius="10"
                 BorderThickness="1"
@@ -152,6 +152,57 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- Update notice; kept separate so an adb error and an available release can coexist. -->
+        <Border x:Name="UpdateBanner"
+                Visibility="Collapsed"
+                CornerRadius="10"
+                BorderThickness="1"
+                Margin="30,0,30,14"
+                Padding="14,11"
+                Background="{StaticResource AccentSoftBrush}"
+                BorderBrush="{StaticResource AccentBorderBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="UpdateBannerAccent"
+                        Width="4"
+                        CornerRadius="2"
+                        Background="{StaticResource AccentBrush}"
+                        Margin="0,1,0,1" />
+
+                <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="UpdateBannerTitle"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock x:Name="UpdateBannerDetail"
+                               Style="{StaticResource Caption}"
+                               Margin="0,3,0,0"
+                               MaxHeight="42"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Button x:Name="UpdateBannerAction"
+                            Style="{StaticResource GhostButton}"
+                            Content="查看更新"
+                            Click="OnUpdateBannerActionClick" />
+                    <Button Style="{StaticResource GhostButton}"
+                            Content="关闭"
+                            Margin="2,0,0,0"
+                            Click="OnUpdateBannerDismissClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        </StackPanel>
 
         <!-- Welcome / empty state -->
         <Grid x:Name="EmptyPanel" Grid.Row="2" Margin="30,4,30,24">
@@ -809,6 +860,12 @@
                             Margin="2,0,0,0"
                             ToolTip="检查或自动下载 adb / FFmpeg / scrcpy-server（不会安装到系统）"
                             Click="OnDependenciesClick" />
+                    <Button x:Name="UpdateCheckButton"
+                            Style="{StaticResource LinkButton}"
+                            Content="检查更新"
+                            Margin="2,0,0,0"
+                            ToolTip="检查 GitHub Releases 是否有新版本"
+                            Click="OnCheckUpdateClick" />
                 </StackPanel>
                 <TextBlock x:Name="ScanStatusText"
                            Style="{StaticResource Caption}"

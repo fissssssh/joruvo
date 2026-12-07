@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>scrcpy/video options applied to the next mirror session.</summary>
     public MirrorSettings Mirror { get; set; } = new();
 
+    /// <summary>Update-check preference and the last seen release.</summary>
+    public UpdateSettings Update { get; set; } = new();
+
     public static string FilePath => AppPaths.SettingsFile;
 
     public static AppSettings Load()
@@ -41,6 +44,7 @@ public sealed class AppSettings
 
         settings ??= new AppSettings();
         settings.Mirror ??= new MirrorSettings();
+        settings.Update ??= new UpdateSettings();
         settings.Mirror.Normalize();
         return settings;
     }
@@ -50,6 +54,7 @@ public sealed class AppSettings
         try
         {
             Mirror ??= new MirrorSettings();
+            Update ??= new UpdateSettings();
             Mirror.Normalize();
 
             var directory = Path.GetDirectoryName(FilePath);
