@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Joruvo.Core.Updates;
 
@@ -163,6 +164,124 @@ public sealed class UpdateTests
         Assert.NotNull(result.Release.PublishedAt);
     }
 
+    [Fact]
+    public async Task Checker_FormatsMarkdownNotesForDisplay()
+    {
+        var body = """
+            ## 0.7.0 更新
+            - **修复** 重连
+            | 文件 | 大小 |
+            | --- | ---: |
+            | `app.zip` | 1 MB |
+            详情见 [文档](https://example.test/doc)。
+            """;
+
+        var result = await CheckAsync(ReleaseJson("v0.7.0", body));
+        var notes = result.Release!.Notes;
+
+        Assert.DoesNotContain("##", notes);
+        Assert.DoesNotContain("**", notes);
+        Assert.DoesNotContain("|", notes);
+        Assert.DoesNotContain("`", notes);
+        Assert.Contains("0.7.0 更新", notes);
+        Assert.Contains("• 修复 重连", notes);
+        Assert.Contains("文件 · 大小", notes);
+        Assert.Contains("app.zip · 1 MB", notes);
+        Assert.Contains("详情见 文档。", notes);
+    }
+
+    [Fact]
+    public async Task Checker_ParsesSetupInstallerAsset()
+    {
+        var result = await CheckAsync(ReleaseJson("v0.7.0"));
+
+        var installer = result.Release?.Installer;
+        Assert.NotNull(installer);
+        Assert.Equal("Joruvo-0.7.0-setup.exe", installer.Name);
+        Assert.Equal(new Uri("https://example.test/downloads/Joruvo-0.7.0-setup.exe"), installer.DownloadUrl);
+        Assert.Equal(46_445_732, installer.Size);
+        Assert.Equal(new string('a', 64), installer.Sha256);
+    }
+
+    [Fact]
+    public async Task Checker_IgnoresInstallerWithoutSha256Digest()
+    {
+        var result = await CheckAsync(ReleaseJson("v0.7.0", installerDigest: string.Empty));
+
+        Assert.Null(result.Release?.Installer);
+    }
+
+    [Fact]
+    public async Task Checker_IgnoresAssetsThatAreNotSetupExecutables()
+    {
+        var result = await CheckAsync(ReleaseJson("v0.7.0", installerName: "Joruvo-0.7.0-win-x64.zip"));
+
+        Assert.Null(result.Release?.Installer);
+    }
+
+    [Fact]
+    public async Task Downloader_SavesAndVerifiesAsset()
+    {
+        var data = new byte[128 * 1024];
+        new Random(7).NextBytes(data);
+        var hash = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+        var uri = new Uri("https://example.test/downloads/Joruvo-0.7.0-setup.exe");
+        var asset = new UpdateAsset("Joruvo-0.7.0-setup.exe", uri, data.Length, hash);
+        var directory = CreateTempDirectory();
+        var destination = Path.Combine(directory, "setup.exe");
+        try
+        {
+            using var http = new HttpClient(new StubHttpMessageHandler().Add(uri, data));
+            var progress = new RecordingUpdateProgress();
+
+            var downloaded = await new UpdateDownloader(http)
+                .DownloadAsync(asset, destination, progress, CancellationToken.None);
+
+            Assert.Equal(destination, downloaded.Path);
+            Assert.Equal(hash, downloaded.Sha256);
+            Assert.Equal(data.Length, downloaded.Size);
+            Assert.Equal(data, await File.ReadAllBytesAsync(destination));
+            Assert.NotEmpty(progress.Values);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Downloader_RejectsChecksumMismatchAndDeletesPartialFile()
+    {
+        var data = new byte[4096];
+        new Random(9).NextBytes(data);
+        var uri = new Uri("https://example.test/downloads/Joruvo-0.7.0-setup.exe");
+        var asset = new UpdateAsset("Joruvo-0.7.0-setup.exe", uri, data.Length, new string('0', 64));
+        var directory = CreateTempDirectory();
+        var destination = Path.Combine(directory, "setup.exe");
+        try
+        {
+            using var http = new HttpClient(new StubHttpMessageHandler().Add(uri, data));
+
+            var error = await Assert.ThrowsAsync<UpdateDownloadException>(() => new UpdateDownloader(http)
+                .DownloadAsync(asset, destination, progress: null, CancellationToken.None));
+
+            Assert.Contains("SHA-256", error.Message);
+            Assert.False(File.Exists(destination));
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static string CreateTempDirectory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "joruvo-update-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
     private static async Task<UpdateCheckResult> CheckAsync(
         string json,
         HttpStatusCode? status = null,
@@ -179,7 +298,9 @@ public sealed class UpdateTests
         string tag,
         string body = "",
         bool prerelease = false,
-        string? htmlUrl = null)
+        string? htmlUrl = null,
+        string installerName = "Joruvo-0.7.0-setup.exe",
+        string installerDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
     {
         var version = tag.TrimStart('v', 'V');
         return JsonSerializer.Serialize(new
@@ -191,7 +312,31 @@ public sealed class UpdateTests
             published_at = "2026-12-01T08:00:00Z",
             prerelease,
             draft = false,
+            assets = new[]
+            {
+                new
+                {
+                    name = installerName,
+                    browser_download_url = "https://example.test/downloads/" + installerName,
+                    size = 46_445_732,
+                    digest = installerDigest,
+                },
+                new
+                {
+                    name = "Joruvo-0.7.0-win-x64.zip",
+                    browser_download_url = "https://example.test/downloads/Joruvo-0.7.0-win-x64.zip",
+                    size = 61_058_358,
+                    digest = "sha256:" + new string('b', 64),
+                },
+            },
         });
+    }
+
+    private sealed class RecordingUpdateProgress : IProgress<UpdateDownloadProgress>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<UpdateDownloadProgress> Values { get; } = new();
+
+        public void Report(UpdateDownloadProgress value) => Values.Enqueue(value);
     }
 
     private sealed class FixedStatusHandler(HttpStatusCode status) : HttpMessageHandler

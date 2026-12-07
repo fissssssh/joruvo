@@ -119,6 +119,7 @@ public sealed class UpdateChecker
 
             var body = GetString(root, "body");
             var (severity, minimumVersion, notes) = UpdateMarker.Parse(body, releaseVersion);
+            notes = UpdateNotesFormatter.ToDisplayText(notes);
             var publishedAt = ParseDate(GetString(root, "published_at"));
             var release = new UpdateRelease(
                 releaseVersion,
@@ -127,7 +128,8 @@ public sealed class UpdateChecker
                 ResolveReleasePage(GetString(root, "html_url")),
                 publishedAt,
                 severity,
-                minimumVersion);
+                minimumVersion,
+                ResolveInstaller(root));
 
             return UpdateCheckResult.Available(currentVersion, release);
         }
@@ -211,5 +213,64 @@ public sealed class UpdateChecker
         }
 
         return DefaultReleasePage;
+    }
+
+    /// <summary>
+    /// Picks the setup executable so the update window can offer a direct download. Only assets with
+    /// an HTTPS URL and a SHA-256 digest are eligible; anything else falls back to the release page.
+    /// </summary>
+    private static UpdateAsset? ResolveInstaller(JsonElement root)
+    {
+        if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var asset in assets.EnumerateArray())
+        {
+            if (asset.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var name = GetString(asset, "name");
+            if (string.IsNullOrWhiteSpace(name) ||
+                !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                !name.Contains("setup", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var digest = ParseSha256(GetString(asset, "digest"));
+            if (digest is null ||
+                !Uri.TryCreate(GetString(asset, "browser_download_url"), UriKind.Absolute, out var url) ||
+                url.Scheme != Uri.UriSchemeHttps)
+            {
+                continue;
+            }
+
+            var size = asset.TryGetProperty("size", out var sizeElement) &&
+                       sizeElement.TryGetInt64(out var parsedSize)
+                ? parsedSize
+                : 0;
+            return new UpdateAsset(name, url, size, digest);
+        }
+
+        return null;
+    }
+
+    private static string? ParseSha256(string? digest)
+    {
+        const string prefix = "sha256:";
+        if (string.IsNullOrWhiteSpace(digest) ||
+            !digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var hex = digest[prefix.Length..].Trim();
+        return hex.Length == 64 && hex.All(char.IsAsciiHexDigit)
+            ? hex.ToLowerInvariant()
+            : null;
     }
 }

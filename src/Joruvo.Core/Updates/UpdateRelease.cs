@@ -16,7 +16,8 @@ public sealed record UpdateRelease(
     Uri ReleasePage,
     DateTimeOffset? PublishedAt,
     UpdateSeverity Severity,
-    JoruvoVersion? MinimumVersion)
+    JoruvoVersion? MinimumVersion,
+    UpdateAsset? Installer = null)
 {
     /// <summary>True when the release requires versions older than <see cref="MinimumVersion"/> to update.</summary>
     public bool IsMandatoryFor(JoruvoVersion currentVersion)

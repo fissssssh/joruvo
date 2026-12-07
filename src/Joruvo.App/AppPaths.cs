@@ -19,6 +19,9 @@ public static class AppPaths
     /// <summary>Per-user keymap profiles (seeded from the bundled <c>keymaps</c> folder on first run).</summary>
     public static string KeymapsDirectory => Path.Combine(ResolvedDataDirectory, "keymaps");
 
+    /// <summary>Downloaded update installers, kept until the user installs or deletes them.</summary>
+    public static string UpdatesDirectory => Path.Combine(ResolvedDataDirectory, "updates");
+
     private static string ResolveDataDirectory()
     {
         var custom = Environment.GetEnvironmentVariable("JORUVO_DATA_DIR");

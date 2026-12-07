@@ -17,7 +17,7 @@
 - **键位映射**：JSON Schema、严格校验、热加载、12 种可视化按钮类型、圆形摇杆、相对视角、拟人随机、投屏内联编辑器与画面叠加；未加载配置时自动切回直控。
 - **录制/回放**：`.joruvo` 原始视频流录制与离线回放，断线重连后自动轮转文件。
 - **部署**：自包含单文件发布、Inno Setup 安装包、诊断导出；adb / FFmpeg / scrcpy-server 可按需自动下载。
-- **更新**：启动设备管理器时检查 GitHub Releases 的新版本；安全更新与强制更新版本会在界面上提示，设置页可关闭自动检查或手动检查。
+- **更新**：启动设备管理器时检查 GitHub Releases 的新版本；发现更新后可直接下载安装包并校验 SHA-256，安全更新与强制更新版本会在界面上提示；设置页可关闭自动检查或手动检查。
 
 ## 环境要求
 
@@ -179,9 +179,10 @@ joruvo keymap keymaps
   app.log           运行日志
   keymaps\          键位配置
   deps\             adb / FFmpeg / scrcpy-server（自动下载）
+  updates\          下载的更新安装包
 ```
 
-- `JORUVO_DATA_DIR`：重定向设置、日志、键位目录。
+- `JORUVO_DATA_DIR`：重定向设置、日志、键位目录与更新安装包。
 - `JORUVO_DEPS`：单独重定向依赖目录。
 - `--log`、`--ffmpeg`、`--adb`、`--server`：覆盖对应路径。
 

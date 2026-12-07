@@ -1117,7 +1117,7 @@
                                                     Click="OnViewUpdateClick" />
                                         </StackPanel>
                                     </Grid>
-                                    <TextBlock Text="只访问 GitHub Releases 的版本信息，不上传设备或使用数据；程序不会自动下载或安装。"
+                                    <TextBlock Text="自动检查只读取版本信息；点击“下载更新”才会获取安装包并校验 SHA-256。"
                                                Style="{StaticResource Caption}"
                                                TextWrapping="Wrap"
                                                Margin="0,8,0,0" />

@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Joruvo · 更新"
         Width="640"
-        Height="560"
+        Height="600"
         MinWidth="560"
-        MinHeight="460"
+        MinHeight="500"
         Background="{StaticResource CanvasGradientBrush}"
         WindowStartupLocation="CenterOwner"
         UseLayoutRounding="True"
@@ -165,12 +165,22 @@
                     <TextBlock x:Name="FooterHint"
                                Style="{StaticResource Caption}"
                                TextWrapping="Wrap" />
-                    <TextBlock x:Name="ReleaseUrlText"
-                               FontFamily="Cascadia Mono, Consolas"
-                               FontSize="10.5"
-                               Foreground="{StaticResource SubtleBrush}"
-                               TextTrimming="CharacterEllipsis"
-                               Margin="0,4,0,0" />
+                    <ProgressBar x:Name="DownloadProgressBar"
+                                 Visibility="Collapsed"
+                                 Margin="0,8,0,0"
+                                 Minimum="0"
+                                 Maximum="1" />
+                    <TextBlock x:Name="DownloadStatusText"
+                               Visibility="Collapsed"
+                               Style="{StaticResource Caption}"
+                               TextWrapping="Wrap"
+                               Margin="0,6,0,0" />
+                    <Button x:Name="ReleasePageButton"
+                            Style="{StaticResource LinkButton}"
+                            Content="从发布页下载（zip / 其他版本）"
+                            HorizontalAlignment="Left"
+                            Margin="-9,3,0,0"
+                            Click="OnReleasePageClick" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1"

@@ -19,4 +19,11 @@ public sealed class UpdateSettings
     public string? ReleaseUrl { get; set; }
 
     public bool Security { get; set; }
+
+    /// <summary>Direct-download installer metadata from the last successful check.</summary>
+    public string? InstallerUrl { get; set; }
+
+    public string? InstallerSha256 { get; set; }
+
+    public long InstallerSize { get; set; }
 }

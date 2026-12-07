@@ -257,6 +257,19 @@ public partial class App : Application
                    (parsedPage.Scheme == Uri.UriSchemeHttps || parsedPage.Scheme == Uri.UriSchemeHttp)
             ? parsedPage
             : UpdateChecker.DefaultReleasePage;
+        UpdateAsset? installer = null;
+        if (Uri.TryCreate(update.InstallerUrl, UriKind.Absolute, out var parsedInstaller) &&
+            parsedInstaller.Scheme == Uri.UriSchemeHttps &&
+            update.InstallerSha256 is { Length: 64 } installerSha &&
+            installerSha.All(char.IsAsciiHexDigit))
+        {
+            installer = new UpdateAsset(
+                $"Joruvo-{latest}-setup.exe",
+                parsedInstaller,
+                update.InstallerSize,
+                installerSha.ToLowerInvariant());
+        }
+
         var release = new UpdateRelease(
             latest,
             "Joruvo " + latest,
@@ -264,7 +277,8 @@ public partial class App : Application
             page,
             null,
             update.Security ? UpdateSeverity.Security : UpdateSeverity.Normal,
-            minimum);
+            minimum,
+            installer);
 
         return UpdateCheckResult.Available(AppVersion.Current, release);
     }
@@ -285,9 +299,9 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Blocks further use behind a mandatory update prompt. The release page is opened in the
-    /// default browser; closing the dialog exits the application. A failed check never reaches this
-    /// method, so an offline machine can still start.
+    /// Blocks further use behind a mandatory update prompt. The window can download and verify the
+    /// installer, or open the release page; closing the dialog exits the application. A failed check
+    /// never reaches this method, so an offline machine can still start.
     /// </summary>
     public void PromptMandatoryUpdate(Window owner, UpdateCheckResult result)
     {
@@ -316,6 +330,9 @@ public partial class App : Application
             update.MinimumVersion = null;
             update.ReleaseUrl = null;
             update.Security = false;
+            update.InstallerUrl = null;
+            update.InstallerSha256 = null;
+            update.InstallerSize = 0;
             return;
         }
 
@@ -328,6 +345,9 @@ public partial class App : Application
         update.MinimumVersion = release.MinimumVersion?.ToString();
         update.ReleaseUrl = release.ReleasePage.AbsoluteUri;
         update.Security = release.Severity == UpdateSeverity.Security;
+        update.InstallerUrl = release.Installer?.DownloadUrl.AbsoluteUri;
+        update.InstallerSha256 = release.Installer?.Sha256;
+        update.InstallerSize = release.Installer?.Size ?? 0;
     }
 
     private static string DescribeUpdateResult(UpdateCheckResult result)
