@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Joruvo.App.Interop;
 using Joruvo.Core.Adb;
+using Joruvo.Core.Updates;
 using Microsoft.Win32;
 
 namespace Joruvo.App;
@@ -35,6 +36,9 @@ public partial class DeviceManagerWindow : Window
     private bool _bannerActionIsAdb;
     private string? _lastBannerMessage;
     private bool _fadePlayed;
+    private bool _checkingUpdate;
+    private bool _updateBannerDismissed;
+    private UpdateCheckResult? _updateResult;
 
     public DeviceManagerWindow(AppSettings settings, string adbPath)
     {
@@ -52,6 +56,7 @@ public partial class DeviceManagerWindow : Window
         if (_loaded)
         {
             UpdateMirrorConfig();
+            ShowKnownUpdate();
             _ = RefreshAsync(userInitiated: false);
         }
     }
@@ -117,11 +122,219 @@ public partial class DeviceManagerWindow : Window
             _monitorStarted = true;
             _monitor.Start();
         }
+
+        _ = RunStartupUpdateCheckAsync();
     }
 
     private void UpdateMirrorConfig()
     {
         MirrorConfigText.Text = "投屏参数：" + _settings.Mirror.Describe();
+    }
+
+    /// <summary>
+    /// Shows the cached release immediately, then refreshes it in the background. Automatic failures
+    /// stay silent; a cached mandatory version that cannot be confirmed remains a banner instead of
+    /// blocking startup.
+    /// </summary>
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        if (_app.UpdateChecksDisabled || !_settings.Update.AutoCheck)
+        {
+            return;
+        }
+
+        var cached = _app.LastUpdateResult ?? _app.GetCachedUpdateResult();
+        if (cached is { HasUpdate: true })
+        {
+            _updateResult = cached;
+            ShowUpdateBanner(cached);
+        }
+
+        var ignoreInterval = cached?.Status == UpdateCheckStatus.Mandatory;
+        UpdateCheckResult? result;
+        try
+        {
+            result = await _app.CheckForUpdatesAsync(manual: false, ignoreInterval: ignoreInterval);
+        }
+        catch (Exception ex)
+        {
+            App.WriteLog("startup update check failed: " + ex);
+            return;
+        }
+
+        if (!IsLoaded || result is null)
+        {
+            return;
+        }
+
+        if (result.Status == UpdateCheckStatus.Failed)
+        {
+            if (cached?.Status == UpdateCheckStatus.Mandatory)
+            {
+                ShowUpdateBanner(cached, "无法连接 GitHub 确认更新要求，请尽快手动下载安装。");
+            }
+
+            return;
+        }
+
+        _updateResult = result;
+        if (result.Status == UpdateCheckStatus.Mandatory)
+        {
+            HideUpdateBanner();
+            _app.PromptMandatoryUpdate(this, result);
+            return;
+        }
+
+        if (result.Status == UpdateCheckStatus.UpToDate)
+        {
+            _updateResult = null;
+            HideUpdateBanner();
+            return;
+        }
+
+        ShowUpdateBanner(result);
+    }
+
+    private void ShowKnownUpdate()
+    {
+        if (_updateBannerDismissed || !_settings.Update.AutoCheck)
+        {
+            return;
+        }
+
+        _updateResult ??= _app.LastUpdateResult ?? _app.GetCachedUpdateResult();
+        if (_updateResult is { HasUpdate: true } known)
+        {
+            ShowUpdateBanner(known);
+        }
+    }
+
+    private void ShowUpdateBanner(UpdateCheckResult result, string? note = null)
+    {
+        if (result.Release is not { } release)
+        {
+            return;
+        }
+
+        _updateBannerDismissed = false;
+        UpdateBanner.Visibility = Visibility.Visible;
+        UpdateBannerTitle.Text = result.Status == UpdateCheckStatus.Mandatory
+            ? $"需要更新到 {release.Version}"
+            : $"Joruvo {release.Version} 可用";
+
+        var detail = $"当前 {result.CurrentVersion}";
+        if (release.PublishedAt is { } published)
+        {
+            detail += $" · 发布于 {published.ToLocalTime():yyyy-MM-dd}";
+        }
+
+        if (release.Severity == UpdateSeverity.Security)
+        {
+            detail += " · 安全更新";
+        }
+
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            detail += " · " + note;
+        }
+        else if (string.IsNullOrWhiteSpace(release.Notes))
+        {
+            detail += " · 在 GitHub Releases 查看更新内容";
+        }
+
+        UpdateBannerDetail.Text = detail;
+
+        var warning = result.Status == UpdateCheckStatus.Mandatory ||
+                      release.Severity == UpdateSeverity.Security;
+        UpdateBanner.Background = (Brush)FindResource(warning ? "WarningSoftBrush" : "AccentSoftBrush");
+        UpdateBanner.BorderBrush = (Brush)FindResource(warning ? "BorderStrongBrush" : "AccentBorderBrush");
+        UpdateBannerAccent.Background = (Brush)FindResource(warning ? "WarningBrush" : "AccentBrush");
+        UpdateBannerTitle.Foreground = (Brush)FindResource(warning ? "WarningBrush" : "AccentBrush");
+    }
+
+    private void HideUpdateBanner()
+    {
+        UpdateBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnUpdateBannerActionClick(object sender, RoutedEventArgs e)
+    {
+        if (_updateResult is not null)
+        {
+            _app.ShowUpdateDetails(this, _updateResult);
+        }
+    }
+
+    private void OnUpdateBannerDismissClick(object sender, RoutedEventArgs e)
+    {
+        _updateBannerDismissed = true;
+        HideUpdateBanner();
+    }
+
+    private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_checkingUpdate)
+        {
+            return;
+        }
+
+        _checkingUpdate = true;
+        UpdateCheckButton.IsEnabled = false;
+        UpdateCheckButton.Content = "检查中…";
+        try
+        {
+            var result = await _app.CheckForUpdatesAsync(manual: true);
+            if (!IsLoaded || result is null)
+            {
+                return;
+            }
+
+            if (result.HasUpdate)
+            {
+                _updateResult = result;
+                ShowUpdateBanner(result);
+                _app.ShowUpdateDetails(this, result);
+            }
+            else if (result.Status == UpdateCheckStatus.Failed)
+            {
+                MessageBox.Show(
+                    this,
+                    result.Error ?? "检查更新失败。",
+                    "Joruvo · 更新",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                MessageBox.Show(
+                    this,
+                    $"已是最新版本 {result.CurrentVersion}。",
+                    "Joruvo · 更新",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (IsLoaded)
+            {
+                MessageBox.Show(
+                    this,
+                    "检查更新失败：\n" + ex.Message,
+                    "Joruvo · 更新",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _checkingUpdate = false;
+            if (IsLoaded)
+            {
+                UpdateCheckButton.IsEnabled = true;
+                UpdateCheckButton.Content = "检查更新";
+            }
+        }
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e)

@@ -66,6 +66,9 @@ public sealed class AppOptions
     /// <summary>Skip the automatic adb/FFmpeg/scrcpy-server download during startup.</summary>
     public bool NoDependencyDownload { get; private init; }
 
+    /// <summary>Skip all update checks, including the manual button in the settings page.</summary>
+    public bool NoUpdateCheck { get; private init; }
+
     /// <summary>null = use the settings page value; "swapchain" or "d3dimage".</summary>
     public string? Renderer { get; private init; }
 
@@ -140,6 +143,7 @@ public sealed class AppOptions
             LogPath = GetArg(args, "--log"),
             FfmpegPath = GetArg(args, "--ffmpeg"),
             NoDependencyDownload = HasArg(args, "--no-dep-download"),
+            NoUpdateCheck = HasArg(args, "--no-update-check"),
             Renderer = GetArg(args, "--renderer")?.Trim().ToLowerInvariant(),
             Fullscreen = GetChoiceArg(args, "--fullscreen", "--windowed"),
             Hud = GetChoiceArg(args, "--hud", "--no-hud"),
