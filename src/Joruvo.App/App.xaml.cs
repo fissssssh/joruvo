@@ -21,6 +21,7 @@ public partial class App : Application
     private DeviceManagerWindow? _manager;
     private MainWindow? _mirror;
     private SettingsWindow? _settingsWindow;
+    private SingleInstanceGuard? _singleInstance;
     private HttpClient? _updateHttp;
     private bool _mandatoryUpdatePrompted;
     private bool _quitting;
@@ -45,6 +46,30 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        _singleInstance = SingleInstanceGuard.Acquire();
+        if (!_singleInstance.IsPrimary)
+        {
+            WriteLog("another instance is already running; exiting");
+            try
+            {
+                MessageBox.Show(
+                    "Joruvo 已经在运行。请切换到已打开的窗口；如需重新开始，请先关闭现有实例。",
+                    "Joruvo",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch
+            {
+                // The message box is best effort, for example when launched without an interactive desktop.
+            }
+
+            _singleInstance.Dispose();
+            _singleInstance = null;
+            Shutdown(0);
+            return;
+        }
+
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
@@ -91,6 +116,8 @@ public partial class App : Application
     {
         Dependencies.Dispose();
         _updateHttp?.Dispose();
+        _singleInstance?.Dispose();
+        _singleInstance = null;
         base.OnExit(e);
     }
 
