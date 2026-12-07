@@ -26,15 +26,18 @@ and is redistributed under the Apache License, Version 2.0.
 Android Debug Bridge (adb) is part of the Android SDK Platform-Tools and is
 licensed under the Apache License, Version 2.0. It is not bundled in this
 repository; the application can download the official platform-tools archive
-from Google into the current user's profile at runtime. The release script may
+from Google, or a byte-identical copy from the Tencent Cloud Android SDK
+mirror, into the current user's profile at runtime. The release script may
 also copy an existing platform-tools installation into a published folder.
 
 This product includes FFmpeg (https://ffmpeg.org) built as shared libraries
 under the GNU Lesser General Public License, version 2.1 or later. The FFmpeg
 DLLs are not bundled in this repository; the application can download the
-official LGPL shared build from the BtbN FFmpeg-Builds release into the current
-user's profile at runtime. Users may replace those DLLs with their own build.
-FFmpeg is used unmodified; its source code is available from
+official LGPL shared build from the BtbN FFmpeg-Builds release, or an
+unmodified copy of that build from the project's CNB mirror
+(https://cnb.cool/fissssssh/joruvo-deps), into the current user's profile at
+runtime. Users may replace those DLLs with their own build. FFmpeg is used
+unmodified; its source code is available from
 https://ffmpeg.org/download.html and https://github.com/BtbN/FFmpeg-Builds.
 See tools/ffmpeg/LICENSE.txt for the license text.
 

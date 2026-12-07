@@ -51,6 +51,7 @@ internal sealed class TempDependencyEnvironment : IDisposable
     [
         "JORUVO_DEPS",
         "JORUVO_DATA_DIR",
+        "JORUVO_DEP_SOURCE",
         "JORUVO_FFMPEG",
         "JORUVO_NO_DEP_DOWNLOAD",
         "ADB",

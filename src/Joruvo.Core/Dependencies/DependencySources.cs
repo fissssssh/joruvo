@@ -3,9 +3,10 @@ using Joruvo.Core.Protocol;
 namespace Joruvo.Core.Dependencies;
 
 /// <summary>
-/// Pinned download sources and integrity data. Every artifact is downloaded from its official
-/// vendor (Google for platform-tools, BtbN's official FFmpeg builds, Genymobile for scrcpy) over
-/// HTTPS; nothing is redistributed by this repository.
+/// Pinned download sources and integrity data. Artifacts come from their official vendor (Google for
+/// platform-tools, BtbN's official FFmpeg builds, Genymobile for scrcpy) or, in
+/// <see cref="DependencySourceMode.Auto"/>, from public domestic mirrors of the very same files;
+/// nothing is redistributed by this repository.
 /// </summary>
 public static class DependencySources
 {
@@ -51,4 +52,90 @@ public static class DependencySources
     public const string AndroidPlatformToolsPackage = "platform-tools";
 
     public const string WindowsHostOs = "windows";
+
+    /// <summary>
+    /// Public GitHub acceleration prefixes, tried in order before the official endpoint. Each one
+    /// forwards the official URL unchanged, so the pinned SHA-256 checks still apply.
+    /// </summary>
+    public static IReadOnlyList<Uri> DomesticGitHubProxies { get; } =
+    [
+        new Uri("https://gh-proxy.com/"),
+        new Uri("https://ghproxy.net/"),
+        new Uri("https://gh-proxy.org/"),
+    ];
+
+    /// <summary>Fixed CNB release tag that holds the mirrored FFmpeg archive, checksums and jar.</summary>
+    public const string CnbMirrorTag = "deps-2026-12";
+
+    /// <summary>CNB-hosted scrcpy-server jar (byte-identical to the official v5.0.1 asset).</summary>
+    public static readonly Uri CnbScrcpyServerUri = new(
+        $"https://cnb.cool/fissssssh/joruvo-deps/-/releases/download/{CnbMirrorTag}/" +
+        "scrcpy-server.jar");
+
+    /// <summary>CNB-hosted FFmpeg archive; a fixed snapshot rather than the upstream "latest".</summary>
+    public static readonly Uri CnbFfmpegArchiveUri = new(
+        $"https://cnb.cool/fissssssh/joruvo-deps/-/releases/download/{CnbMirrorTag}/" +
+        "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip");
+
+    /// <summary>Checksums file published next to the CNB copy of the FFmpeg archive.</summary>
+    public static readonly Uri CnbFfmpegChecksumsUri = new(
+        $"https://cnb.cool/fissssssh/joruvo-deps/-/releases/download/{CnbMirrorTag}/" +
+        "checksums.sha256");
+
+    /// <summary>
+    /// Tencent Cloud's byte-for-byte mirror of Google's Android SDK repository (index and archives),
+    /// so the index-provided SHA-1 still verifies the downloaded platform-tools archive.
+    /// </summary>
+    public static Uri DomesticAndroidRepositoryBaseUri { get; } =
+        new("https://mirrors.cloud.tencent.com/AndroidSDK/");
+
+    /// <summary>Ordered candidates for <paramref name="mode"/>; the official endpoint is always last.</summary>
+    public static DependencyDownloadPlan CreatePlan(DependencySourceMode mode)
+    {
+        var github = new List<DependencyGitHubSource>(DomesticGitHubProxies.Count + 2);
+        var android = new List<DependencyAndroidSource>(2);
+
+        if (mode == DependencySourceMode.Auto)
+        {
+            github.Add(new DependencyGitHubSource(
+                "CNB 镜像",
+                CnbScrcpyServerUri,
+                CnbFfmpegArchiveUri,
+                CnbFfmpegChecksumsUri));
+
+            foreach (var proxy in DomesticGitHubProxies)
+            {
+                github.Add(new DependencyGitHubSource(
+                    proxy.Host,
+                    Through(proxy, ScrcpyServerUri),
+                    Through(proxy, FfmpegArchiveUri),
+                    Through(proxy, FfmpegChecksumsUri)));
+            }
+
+            android.Add(new DependencyAndroidSource(
+                "腾讯云镜像",
+                new Uri(DomesticAndroidRepositoryBaseUri, "repository2-1.xml"),
+                DomesticAndroidRepositoryBaseUri,
+                new Uri(DomesticAndroidRepositoryBaseUri, "platform-tools-latest-windows.zip")));
+        }
+
+        github.Add(new DependencyGitHubSource(
+            "官方源",
+            ScrcpyServerUri,
+            FfmpegArchiveUri,
+            FfmpegChecksumsUri));
+        android.Add(new DependencyAndroidSource(
+            "官方源",
+            AndroidRepositoryUri,
+            AndroidRepositoryBaseUri,
+            AndroidPlatformToolsLatestUri));
+
+        return new DependencyDownloadPlan(github, android);
+    }
+
+    /// <summary>Builds <c>&lt;proxy&gt;&lt;official absolute URL&gt;</c>, the prefix format every proxy uses.</summary>
+    private static Uri Through(Uri proxy, Uri official)
+    {
+        return new Uri(proxy.AbsoluteUri + official.AbsoluteUri);
+    }
 }

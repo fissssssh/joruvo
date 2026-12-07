@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using Joruvo.App.Interop;
 using Joruvo.Core.Dependencies;
@@ -16,6 +17,7 @@ namespace Joruvo.App;
 public partial class DependencySetupWindow : Window
 {
     private readonly DependencyManager _manager;
+    private readonly App _app;
     private readonly bool _autoStart;
     private readonly List<DependencyRow> _rows;
 
@@ -24,9 +26,11 @@ public partial class DependencySetupWindow : Window
     private bool _running;
     private bool _hasRun;
     private bool _closed;
+    private bool _sourceReady;
 
     public DependencySetupWindow(App app, IReadOnlyList<DependencyKind> kinds, bool autoStart)
     {
+        _app = app;
         InitializeComponent();
         _manager = app.Dependencies;
         _autoStart = autoStart;
@@ -41,6 +45,8 @@ public partial class DependencySetupWindow : Window
         AllReady = _rows.All(row => row.Present);
         UpdateSummary();
         PrimaryButton.Content = AllReady ? "关闭" : _autoStart ? "取消" : "开始下载";
+        SourceBox.SelectedIndex = app.Settings.Dependencies.Source == DependencySourceMode.Official ? 1 : 0;
+        _sourceReady = true;
     }
 
     /// <summary>True after the dialog closes when every dependency it knows about is usable.</summary>
@@ -59,6 +65,27 @@ public partial class DependencySetupWindow : Window
         }
     }
 
+    /// <summary>Persists the new source immediately; a retry uses it without reopening the dialog.</summary>
+    private void OnSourceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_sourceReady)
+        {
+            return;
+        }
+
+        var mode = SourceBox.SelectedIndex == 1
+            ? DependencySourceMode.Official
+            : DependencySourceMode.Auto;
+        _manager.SourceMode = mode;
+        if (_app.Settings.Dependencies.Source != mode)
+        {
+            _app.Settings.Dependencies.Source = mode;
+            _app.SaveSettings();
+        }
+
+        App.WriteLog("dependency source: " + DependencySourceModes.Describe(mode));
+    }
+
     private async Task StartAsync()
     {
         if (_running || _closed)
@@ -69,6 +96,7 @@ public partial class DependencySetupWindow : Window
         _running = true;
         _hasRun = true;
         AllReady = false;
+        SourceBox.IsEnabled = false;
         ErrorBanner.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = Visibility.Collapsed;
         PrimaryButton.Content = "取消";
@@ -127,6 +155,7 @@ public partial class DependencySetupWindow : Window
         }
 
         _running = false;
+        SourceBox.IsEnabled = true;
         AllReady = _rows.All(row => row.Present);
         UpdateSummary();
 
@@ -165,7 +194,7 @@ public partial class DependencySetupWindow : Window
         switch (progress.Phase)
         {
             case DependencyPhase.Preparing:
-                row.MarkWorking("准备中");
+                row.MarkWorking("准备中", progress.Detail is { Length: > 0 } message ? message : null);
                 break;
             case DependencyPhase.Downloading:
                 var fraction = progress.Fraction;

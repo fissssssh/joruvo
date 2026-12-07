@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Joruvo.Core.Dependencies;
 
 namespace Joruvo.App;
 
@@ -10,6 +12,7 @@ public sealed class AppSettings
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
     };
 
     public string? AdbPath { get; set; }
@@ -23,6 +26,9 @@ public sealed class AppSettings
 
     /// <summary>Update-check preference and the last seen release.</summary>
     public UpdateSettings Update { get; set; } = new();
+
+    /// <summary>Where missing runtime dependencies are downloaded from.</summary>
+    public DependencySettings Dependencies { get; set; } = new();
 
     public static string FilePath => AppPaths.SettingsFile;
 
@@ -45,7 +51,9 @@ public sealed class AppSettings
         settings ??= new AppSettings();
         settings.Mirror ??= new MirrorSettings();
         settings.Update ??= new UpdateSettings();
+        settings.Dependencies ??= new DependencySettings();
         settings.Mirror.Normalize();
+        settings.Dependencies.Normalize();
         return settings;
     }
 
@@ -55,7 +63,9 @@ public sealed class AppSettings
         {
             Mirror ??= new MirrorSettings();
             Update ??= new UpdateSettings();
+            Dependencies ??= new DependencySettings();
             Mirror.Normalize();
+            Dependencies.Normalize();
 
             var directory = Path.GetDirectoryName(FilePath);
             if (!string.IsNullOrEmpty(directory))
