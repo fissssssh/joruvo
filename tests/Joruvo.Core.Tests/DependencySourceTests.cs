@@ -5,22 +5,31 @@ namespace Joruvo.Core.Tests;
 public sealed class DependencySourceTests
 {
     [Fact]
-    public void AutoPlan_TriesDomesticMirrorsBeforeTheOfficialEndpoint()
+    public void AutoPlan_TriesCnbThenDomesticMirrorsThenOfficial()
     {
         var plan = DependencySources.CreatePlan(DependencySourceMode.Auto);
         var proxies = DependencySources.DomesticGitHubProxies;
 
-        Assert.Equal(proxies.Count + 1, plan.GitHub.Count);
-        Assert.Equal(proxies[0].Host, plan.GitHub[0].Name);
+        Assert.Equal(proxies.Count + 2, plan.GitHub.Count);
+
+        var cnb = plan.GitHub[0];
+        Assert.Equal("CNB 镜像", cnb.Name);
+        Assert.Equal(DependencySources.CnbScrcpyServerUri, cnb.ScrcpyServer);
+        Assert.Equal(DependencySources.CnbFfmpegArchiveUri, cnb.FfmpegArchive);
+        Assert.Equal(DependencySources.CnbFfmpegChecksumsUri, cnb.FfmpegChecksums);
+        Assert.Contains(DependencySources.CnbMirrorTag, cnb.ScrcpyServer.AbsoluteUri);
+        Assert.EndsWith("/scrcpy-server.jar", cnb.ScrcpyServer.AbsoluteUri);
+
+        Assert.Equal(proxies[0].Host, plan.GitHub[1].Name);
         Assert.Equal(
             proxies[0].AbsoluteUri + DependencySources.ScrcpyServerUri.AbsoluteUri,
-            plan.GitHub[0].ScrcpyServer.AbsoluteUri);
+            plan.GitHub[1].ScrcpyServer.AbsoluteUri);
         Assert.Equal(
             proxies[0].AbsoluteUri + DependencySources.FfmpegArchiveUri.AbsoluteUri,
-            plan.GitHub[0].FfmpegArchive.AbsoluteUri);
+            plan.GitHub[1].FfmpegArchive.AbsoluteUri);
         Assert.Equal(
             proxies[0].AbsoluteUri + DependencySources.FfmpegChecksumsUri.AbsoluteUri,
-            plan.GitHub[0].FfmpegChecksums.AbsoluteUri);
+            plan.GitHub[1].FfmpegChecksums.AbsoluteUri);
 
         var official = plan.GitHub[^1];
         Assert.Equal("官方源", official.Name);

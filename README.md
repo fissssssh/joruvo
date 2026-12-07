@@ -26,7 +26,7 @@
 - .NET 10 SDK（仅从源码构建时需要）；发布包为自包含单文件，不需要预装 .NET。
 - 手机开启 USB 调试；部分机型还需要开启“USB 调试（安全设置）”。
 - 首次运行需要网络：缺失的 adb、FFmpeg、scrcpy-server 会下载到 `%LOCALAPPDATA%\Joruvo\deps`。
-  默认“自动”先走国内镜像（腾讯云 Android SDK、GitHub 加速），失败后回退官方源；可在“运行依赖”对话框或 `joruvo deps --source official` 切换。
+  默认“自动”先走国内镜像（CNB 发行版、腾讯云 Android SDK、GitHub 加速），失败后回退官方源；可在“运行依赖”对话框或 `joruvo deps --source official` 切换。
   也可以提前执行 `joruvo deps`，或用 `--no-dep-download` 关闭自动下载并手动放置 `tools/`。
 
 > 下文用 `joruvo` 代指 CLI。从源码运行时等价于

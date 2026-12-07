@@ -64,6 +64,24 @@ public static class DependencySources
         new Uri("https://gh-proxy.org/"),
     ];
 
+    /// <summary>Fixed CNB release tag that holds the mirrored FFmpeg archive, checksums and jar.</summary>
+    public const string CnbMirrorTag = "deps-2026-12";
+
+    /// <summary>CNB-hosted scrcpy-server jar (byte-identical to the official v5.0.1 asset).</summary>
+    public static readonly Uri CnbScrcpyServerUri = new(
+        $"https://cnb.cool/fissssssh/joruvo-deps/-/releases/download/{CnbMirrorTag}/" +
+        "scrcpy-server.jar");
+
+    /// <summary>CNB-hosted FFmpeg archive; a fixed snapshot rather than the upstream "latest".</summary>
+    public static readonly Uri CnbFfmpegArchiveUri = new(
+        $"https://cnb.cool/fissssssh/joruvo-deps/-/releases/download/{CnbMirrorTag}/" +
+        "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip");
+
+    /// <summary>Checksums file published next to the CNB copy of the FFmpeg archive.</summary>
+    public static readonly Uri CnbFfmpegChecksumsUri = new(
+        $"https://cnb.cool/fissssssh/joruvo-deps/-/releases/download/{CnbMirrorTag}/" +
+        "checksums.sha256");
+
     /// <summary>
     /// Tencent Cloud's byte-for-byte mirror of Google's Android SDK repository (index and archives),
     /// so the index-provided SHA-1 still verifies the downloaded platform-tools archive.
@@ -74,11 +92,17 @@ public static class DependencySources
     /// <summary>Ordered candidates for <paramref name="mode"/>; the official endpoint is always last.</summary>
     public static DependencyDownloadPlan CreatePlan(DependencySourceMode mode)
     {
-        var github = new List<DependencyGitHubSource>(DomesticGitHubProxies.Count + 1);
+        var github = new List<DependencyGitHubSource>(DomesticGitHubProxies.Count + 2);
         var android = new List<DependencyAndroidSource>(2);
 
         if (mode == DependencySourceMode.Auto)
         {
+            github.Add(new DependencyGitHubSource(
+                "CNB 镜像",
+                CnbScrcpyServerUri,
+                CnbFfmpegArchiveUri,
+                CnbFfmpegChecksumsUri));
+
             foreach (var proxy in DomesticGitHubProxies)
             {
                 github.Add(new DependencyGitHubSource(
