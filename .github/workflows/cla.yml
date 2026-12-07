@@ -4,7 +4,7 @@ name: CLA
 # token. Never check out or execute code from the pull request in this workflow.
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, edited]
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
   issue_comment:
     types: [created, edited, deleted]
   workflow_dispatch:
