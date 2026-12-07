@@ -575,6 +575,7 @@ internal sealed class MirrorConnection : IAsyncDisposable
 
     private static bool IsWirelessSerial(string? serial)
     {
+        // adb connect accepts host:port only; mDNS serials recover through adb's own discovery.
         return !string.IsNullOrWhiteSpace(serial) && serial.Contains(':');
     }
 

@@ -102,6 +102,21 @@ public sealed class AdbWirelessTests
         Assert.Equal(AdbDeviceKind.Emulator, AdbDeviceKinds.Classify("emulator-5554"));
     }
 
+    [Theory]
+    [InlineData("adb-453b2ffe-lQt644._adb-tls-connect._tcp")]
+    [InlineData("adb-453b2ffe-lQt644._adb-tls-connect._tcp.")]
+    [InlineData("ADB-453B2FFE-LQT644._ADB-TLS-CONNECT._TCP")]
+    public void ClassifiesMdnsWirelessSerials(string serial)
+    {
+        Assert.Equal(AdbDeviceKind.Wireless, AdbDeviceKinds.Classify(serial));
+    }
+
+    [Fact]
+    public void DoesNotClassifyAdbPrefixedUsbSerialAsWireless()
+    {
+        Assert.Equal(AdbDeviceKind.Usb, AdbDeviceKinds.Classify("adb-453b2ffe-lQt644"));
+    }
+
     [Fact]
     public void ParsesDeviceDetailsWithMarketNameAndOverrides()
     {
