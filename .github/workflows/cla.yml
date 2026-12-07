@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check CLA signature
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           CLA_MARKER: "I have read the CLA Document and I hereby sign the CLA"
         with:
