@@ -1041,6 +1041,70 @@ public sealed class KeymapButtonTests
     }
 
     [Fact]
+    public void LookPad_IdleMovementGap_KeepsTheHeldFingerDown()
+    {
+        var (runtime, sink, clock) = Create(
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
+
+        ToggleFps(runtime);
+        var key = KeymapTestKit.Vk("X");
+        Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        // The lookPad finger holds a game button. Pausing the mouse and moving again must not lift
+        // it: the UP would end the in-game hold, and the new DOWN would land where the drag stopped
+        // instead of on the anchor.
+        clock.Advance(KeymapRuntime.LookRebaseIdleMs);
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        Assert.Equal(2, sink.Touches("Down").Length); // FPS camera + lookPad finger.
+        Assert.Empty(sink.Touches("Up"));
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 1 719,250", StringComparison.Ordinal));
+        Assert.True(runtime.IsLooking);
+
+        runtime.KeyUp(key, KeymapModifiers.None);
+        Assert.Single(sink.Touches("Up")); // Only the lookPad key release lifts its finger.
+        Assert.True(runtime.IsFpsMode);
+        ToggleFps(runtime);
+        Assert.Equal(2, sink.Touches("Up").Length);
+        Assert.False(runtime.IsLooking);
+    }
+
+    [Fact]
+    public void FpsCamera_RebasesAfterLookPadRelease()
+    {
+        var (runtime, sink, clock) = Create(
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
+
+        ToggleFps(runtime);
+        var key = KeymapTestKit.Vk("X");
+        Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
+        Assert.True(runtime.KeyUp(key, KeymapModifiers.None));
+
+        // Once the pad is gone the FPS camera finger still recovers from an idle gap.
+        clock.Advance(KeymapRuntime.LookRebaseIdleMs);
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        Assert.Equal(3, sink.Touches("Down").Length); // camera, lookPad, re-pressed camera.
+        Assert.Equal(2, sink.Touches("Up").Length);   // lookPad release, camera rebase.
+        Assert.Contains(sink.Touches("Down"), e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 500,250", StringComparison.Ordinal));
+
+        ToggleFps(runtime);
+        Assert.False(runtime.IsLooking);
+    }
+
+    [Fact]
     public void TapToggleOnlyProfile_ReservesPointerZeroForTheCamera()
     {
         var (runtime, sink, clock) = Create("""
