@@ -21,6 +21,8 @@ public partial class DeviceManagerWindow : Window
     private readonly Dictionary<string, AdbDeviceDetails> _details = new(StringComparer.Ordinal);
     private readonly HashSet<string> _detailLoading = new(StringComparer.Ordinal);
 
+    private IReadOnlyList<AdbDevice> _lastRawDevices = [];
+    private int _hiddenDetectedCount;
     private AdbClient _adb;
     private AdbDeviceMonitor _monitor;
     private DeviceItem? _selectedItem;
@@ -71,6 +73,8 @@ public partial class DeviceManagerWindow : Window
         _details.Clear();
         _items.Clear();
         _itemsBySerial.Clear();
+        _lastRawDevices = [];
+        _hiddenDetectedCount = 0;
         _selectedItem = null;
         DeviceList.SelectedItem = null;
         HideBanner();
@@ -241,7 +245,13 @@ public partial class DeviceManagerWindow : Window
 
     private void ApplyDevices(IReadOnlyList<AdbDevice> devices)
     {
-        var ordered = devices
+        _lastRawDevices = devices.ToList();
+        var visible = devices
+            .Where(device => !_settings.IsDeviceHidden(device.Serial))
+            .ToList();
+        _hiddenDetectedCount = devices.Count - visible.Count;
+
+        var ordered = visible
             .OrderBy(device => device.Kind switch
             {
                 AdbDeviceKind.Usb => 0,
@@ -327,8 +337,40 @@ public partial class DeviceManagerWindow : Window
             HideDetail();
         }
 
+        UpdateHiddenControls();
         UpdateEmptyState();
         _ = LoadMissingDetailsAsync();
+    }
+
+    private void UpdateHiddenControls()
+    {
+        var totalHidden = _settings.HiddenDeviceSerials.Count;
+        var listCount = _hiddenDetectedCount > 0 ? _hiddenDetectedCount : totalHidden;
+
+        if (listCount > 0)
+        {
+            RestoreHiddenButton.Content = $"恢复隐藏 ({listCount})";
+            RestoreHiddenButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            RestoreHiddenButton.Visibility = Visibility.Collapsed;
+        }
+
+        if (_hiddenDetectedCount > 0)
+        {
+            EmptyRestoreHiddenButton.Content = "恢复已隐藏设备";
+            EmptyRestoreHiddenButton.Visibility = Visibility.Visible;
+        }
+        else if (totalHidden > 0)
+        {
+            EmptyRestoreHiddenButton.Content = $"恢复隐藏 ({totalHidden})";
+            EmptyRestoreHiddenButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            EmptyRestoreHiddenButton.Visibility = Visibility.Collapsed;
+        }
     }
 
     private DeviceItem? Find(string? serial)
@@ -418,6 +460,7 @@ public partial class DeviceManagerWindow : Window
 
     private void UpdateEmptyState()
     {
+        UpdateHiddenControls();
         if (_items.Count > 0)
         {
             return;
@@ -441,6 +484,16 @@ public partial class DeviceManagerWindow : Window
             EmptyTitle.Text = info.Title;
             EmptySubtitle.Text = info.Detail;
             EmptyStatusText.Text = info.AdbMissing ? "未找到 adb，请先选择 adb.exe" : "扫描失败 · 点击“重新扫描”重试";
+            return;
+        }
+
+        if (_hiddenDetectedCount > 0)
+        {
+            EmptyTitle.Text = $"已隐藏 {_hiddenDetectedCount} 台设备";
+            EmptySubtitle.Text = "当前检测到的设备均已从列表移除。点击“恢复已隐藏设备”可重新显示，或通过无线调试连接其他设备。";
+            EmptyStatusText.Text = _monitor.LastScanAt is { } hiddenLast
+                ? $"上次扫描 {hiddenLast.ToLocalTime():HH:mm:ss} · 已隐藏 {_hiddenDetectedCount} 台设备"
+                : $"已隐藏 {_hiddenDetectedCount} 台设备";
             return;
         }
 
@@ -563,30 +616,30 @@ public partial class DeviceManagerWindow : Window
         WifiButton.Visibility = item.IsUsable && item.Device.Kind == AdbDeviceKind.Usb
             ? Visibility.Visible
             : Visibility.Collapsed;
-        DisconnectButton.Visibility = item.IsUsable && item.IsWireless
+        DisconnectButton.Visibility = item.IsWireless
             ? Visibility.Visible
             : Visibility.Collapsed;
+        RemoveDeviceButton.Visibility = Visibility.Visible;
+        RemoveDeviceButton.ToolTip = item.IsWireless
+            ? "断开无线连接并从列表隐藏，之后可随时恢复显示"
+            : "从当前设备列表中隐藏此设备，之后可随时恢复显示";
 
-        if (DisconnectButton.Visibility == Visibility.Visible)
+        Grid.SetColumn(WifiButton, 0);
+        Grid.SetColumnSpan(WifiButton, 1);
+        Grid.SetColumn(DisconnectButton, 0);
+        Grid.SetColumnSpan(DisconnectButton, 1);
+
+        var hasLeftAction = WifiButton.Visibility == Visibility.Visible ||
+                            DisconnectButton.Visibility == Visibility.Visible;
+        if (hasLeftAction)
         {
-            Grid.SetColumn(DisconnectButton, 0);
-            Grid.SetColumnSpan(DisconnectButton, 3);
+            Grid.SetColumn(RemoveDeviceButton, 2);
+            Grid.SetColumnSpan(RemoveDeviceButton, 1);
         }
         else
         {
-            Grid.SetColumn(DisconnectButton, 2);
-            Grid.SetColumnSpan(DisconnectButton, 1);
-        }
-
-        if (WifiButton.Visibility == Visibility.Visible)
-        {
-            Grid.SetColumn(WifiButton, 0);
-            Grid.SetColumnSpan(WifiButton, 3);
-        }
-        else
-        {
-            Grid.SetColumn(WifiButton, 0);
-            Grid.SetColumnSpan(WifiButton, 1);
+            Grid.SetColumn(RemoveDeviceButton, 0);
+            Grid.SetColumnSpan(RemoveDeviceButton, 3);
         }
 
         if (!item.IsUsable)
@@ -600,9 +653,12 @@ public partial class DeviceManagerWindow : Window
         }
         else if (item.IsWireless)
         {
-            DetailHintTitle.Text = "无线连接已建立";
+            var isMdns = AdbDeviceKinds.IsMdnsSerial(item.Serial);
+            DetailHintTitle.Text = isMdns ? "无线调试已连接（mDNS）" : "无线连接已建立";
             DetailHintTitle.Foreground = (Brush)FindResource("InfoBrush");
-            DetailHintText.Text = "延迟取决于 Wi-Fi 质量，建议 5 GHz；投屏期间保持手机解锁并靠近路由器。";
+            DetailHintText.Text = isMdns
+                ? "延迟取决于 Wi-Fi 质量，建议 5 GHz；若不想在列表中显示此设备，可点击“移除设备”将其隐藏（随时可恢复）。"
+                : "延迟取决于 Wi-Fi 质量，建议 5 GHz；投屏期间保持手机解锁并靠近路由器。";
             DetailHintCard.Background = (Brush)FindResource("InfoSoftBrush");
             DetailHintCard.BorderBrush = (Brush)FindResource("BorderStrongBrush");
         }
@@ -666,6 +722,12 @@ public partial class DeviceManagerWindow : Window
         if (connected)
         {
             _pendingSerial = window.ConnectedEndpoint;
+            if (!string.IsNullOrWhiteSpace(window.ConnectedEndpoint) &&
+                _settings.UnhideDevice(window.ConnectedEndpoint))
+            {
+                _app.SaveSettings();
+            }
+
             _bannerDismissed = false;
             await RefreshAsync(userInitiated: true);
         }
@@ -682,11 +744,21 @@ public partial class DeviceManagerWindow : Window
         DisconnectButton.IsEnabled = false;
         try
         {
-            var result = await _adb.DisconnectAsync(item.Serial).ConfigureAwait(true);
-            ScanStatusText.Text = result.Success
-                ? $"已断开 {item.Serial}"
-                : result.CombinedOutput.Trim();
+            var result = await _adb.DisconnectDeviceAsync(item.Serial).ConfigureAwait(true);
             await RefreshAsync(userInitiated: false);
+
+            var stillPresent = _lastRawDevices.Any(device =>
+                string.Equals(device.Serial, item.Serial, StringComparison.Ordinal));
+            if (AdbDeviceKinds.IsMdnsSerial(item.Serial) && stillPresent)
+            {
+                ScanStatusText.Text = "手机仍开启无线调试时 adb 会自动重连；点击“移除设备”可从列表隐藏";
+            }
+            else
+            {
+                ScanStatusText.Text = result.Success
+                    ? $"已断开 {item.Serial}"
+                    : result.CombinedOutput.Trim();
+            }
         }
         catch (Exception ex)
         {
@@ -696,6 +768,62 @@ public partial class DeviceManagerWindow : Window
         {
             DisconnectButton.IsEnabled = true;
         }
+    }
+
+    private async void OnRemoveDeviceItemClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is Button { Tag: DeviceItem item })
+        {
+            await RemoveDeviceAsync(item);
+        }
+    }
+
+    private async void OnRemoveSelectedDeviceClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedItem is { } item)
+        {
+            await RemoveDeviceAsync(item);
+        }
+    }
+
+    private async Task RemoveDeviceAsync(DeviceItem item)
+    {
+        _settings.HideDevice(item.Serial);
+        _app.SaveSettings();
+        ApplyDevices(_lastRawDevices);
+
+        if (item.IsWireless)
+        {
+            try
+            {
+                await _adb.DisconnectDeviceAsync(item.Serial).ConfigureAwait(true);
+            }
+            catch
+            {
+                // Device is already hidden from the list; disconnect is best effort.
+            }
+
+            await RefreshAsync(userInitiated: false);
+            ScanStatusText.Text = $"已移除 {item.ModelText} · 点击“恢复隐藏”可重新显示";
+        }
+        else
+        {
+            ScanStatusText.Text = $"已从列表移除 {item.ModelText} · 点击“恢复隐藏”可重新显示";
+        }
+    }
+
+    private async void OnRestoreHiddenClick(object sender, RoutedEventArgs e)
+    {
+        var restored = _settings.RestoreHiddenDevices();
+        _app.SaveSettings();
+        ApplyDevices(_lastRawDevices);
+        if (restored > 0)
+        {
+            ScanStatusText.Text = $"已恢复 {restored} 台隐藏设备";
+        }
+
+        await RefreshAsync(userInitiated: false);
     }
 
     private async void OnDetailRefreshClick(object sender, RoutedEventArgs e)
@@ -720,6 +848,7 @@ public partial class DeviceManagerWindow : Window
     private void OnDeviceDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left ||
+            FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null ||
             FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) is null)
         {
             return;

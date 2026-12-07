@@ -99,7 +99,33 @@ public sealed class AdbWirelessTests
         Assert.Equal(AdbDeviceKind.Usb, AdbDeviceKinds.Classify("3B1F5GE9B8L7S1GB"));
         Assert.Equal(AdbDeviceKind.Wireless, AdbDeviceKinds.Classify("192.168.1.5:5555"));
         Assert.Equal(AdbDeviceKind.Wireless, AdbDeviceKinds.Classify("[fe80::1]:5555"));
+        Assert.Equal(AdbDeviceKind.Wireless, AdbDeviceKinds.Classify("adb-453b2ffe-lQt644._adb-tls-connect._tcp"));
+        Assert.Equal(AdbDeviceKind.Wireless, AdbDeviceKinds.Classify("adb-453b2ffe-lQt644._adb-tls-connect._tcp."));
+        Assert.Equal(AdbDeviceKind.Wireless, AdbDeviceKinds.Classify("adb-PKR110-abc._adb._tcp"));
         Assert.Equal(AdbDeviceKind.Emulator, AdbDeviceKinds.Classify("emulator-5554"));
+    }
+
+    [Fact]
+    public void ExtractsMdnsServiceNameAndMatchesEndpoint()
+    {
+        Assert.False(AdbDeviceKinds.IsMdnsSerial("3B1F5GE9B8L7S1GB"));
+        Assert.False(AdbDeviceKinds.IsMdnsSerial("192.168.1.5:5555"));
+        Assert.True(AdbDeviceKinds.IsMdnsSerial("adb-453b2ffe-lQt644._adb-tls-connect._tcp"));
+
+        Assert.True(AdbDeviceKinds.TryGetMdnsServiceName("adb-453b2ffe-lQt644._adb-tls-connect._tcp.", out var name));
+        Assert.Equal("adb-453b2ffe-lQt644", name);
+
+        MdnsService[] services =
+        [
+            new("adb-453b2ffe-lQt644", "_adb-tls-pairing._tcp", "192.168.1.5:37123"),
+            new("adb-453b2ffe-lQt644", "_adb-tls-connect._tcp", "192.168.1.5:41001"),
+            new("adb-other-123", "_adb-tls-connect._tcp", "192.168.1.9:42000"),
+        ];
+
+        Assert.Equal(
+            "192.168.1.5:41001",
+            AdbDeviceKinds.FindMdnsEndpoint("adb-453b2ffe-lQt644._adb-tls-connect._tcp", services));
+        Assert.Null(AdbDeviceKinds.FindMdnsEndpoint("192.168.1.5:41001", services));
     }
 
     [Fact]

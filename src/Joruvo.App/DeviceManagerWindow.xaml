@@ -206,6 +206,12 @@
                                         Width="112"
                                         Margin="0,0,6,8"
                                         Click="OnRefreshClick" />
+                                <Button x:Name="EmptyRestoreHiddenButton"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Content="恢复已隐藏设备"
+                                        Visibility="Collapsed"
+                                        Margin="0,0,10,8"
+                                        Click="OnRestoreHiddenClick" />
                                 <Button x:Name="EmptyChooseAdbButton"
                                         Style="{StaticResource GhostButton}"
                                         Content="选择 adb.exe"
@@ -505,6 +511,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
                                     <Grid Width="26" Height="26" VerticalAlignment="Top" Margin="0,1,10,0">
@@ -556,6 +563,28 @@
                                                    HorizontalAlignment="Right"
                                                    Margin="0,6,0,0" />
                                     </StackPanel>
+
+                                    <Button Grid.Column="3"
+                                            Style="{StaticResource IconButton}"
+                                            Width="26"
+                                            Height="26"
+                                            Margin="6,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Focusable="False"
+                                            Tag="{Binding}"
+                                            ToolTip="移除设备"
+                                            AutomationProperties.Name="移除设备"
+                                            Click="OnRemoveDeviceItemClick">
+                                        <Viewbox Width="11" Height="11">
+                                            <Canvas Width="16" Height="16">
+                                                <Path Data="M 4,4 L 12,12 M 12,4 L 4,12"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.7"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Button>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -566,14 +595,27 @@
                             BorderThickness="0,1,0,0"
                             Padding="17,9"
                             Background="#0A1016">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource KeycapChip}" Padding="5,1">
-                                <TextBlock Text="↵" Style="{StaticResource KeycapLabel}" FontSize="9" />
-                            </Border>
-                            <TextBlock Text="双击设备直接投屏"
-                                       Style="{StaticResource Caption}"
-                                       Margin="7,0,0,0" />
-                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Style="{StaticResource KeycapChip}" Padding="5,1">
+                                    <TextBlock Text="↵" Style="{StaticResource KeycapLabel}" FontSize="9" />
+                                </Border>
+                                <TextBlock Text="双击设备直接投屏"
+                                           Style="{StaticResource Caption}"
+                                           Margin="7,0,0,0" />
+                            </StackPanel>
+                            <Button x:Name="RestoreHiddenButton"
+                                    Grid.Column="1"
+                                    Style="{StaticResource LinkButton}"
+                                    Height="22"
+                                    Visibility="Collapsed"
+                                    ToolTip="恢复显示已从列表隐藏的设备"
+                                    Click="OnRestoreHiddenClick" />
+                        </Grid>
                     </Border>
                 </Grid>
             </Border>
@@ -734,7 +776,7 @@
 
                             <Grid Margin="0,9,0,0">
                                 <!-- Three columns are intentional: DeviceManagerWindow code assigns
-                                     Grid.Column/ColumnSpan so either action can occupy the full row. -->
+                                     Grid.Column/ColumnSpan based on which actions apply to the selected device. -->
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="9" />
@@ -746,10 +788,16 @@
                                         Content="通过 Wi-Fi 连接"
                                         Click="OnWirelessClick" />
                                 <Button x:Name="DisconnectButton"
-                                        Grid.Column="2"
-                                        Style="{StaticResource DangerButton}"
+                                        Grid.Column="0"
+                                        Style="{StaticResource SecondaryButton}"
                                         Content="断开无线连接"
                                         Click="OnDisconnectClick" />
+                                <Button x:Name="RemoveDeviceButton"
+                                        Grid.Column="2"
+                                        Style="{StaticResource DangerButton}"
+                                        Height="36"
+                                        Content="移除设备"
+                                        Click="OnRemoveSelectedDeviceClick" />
                             </Grid>
 
                             <TextBlock Text="投屏参数可在设置中修改（F3）；窗口会随手机旋转自动适配比例。"

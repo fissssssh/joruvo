@@ -151,6 +151,51 @@ public sealed class AdbClient
             cancellationToken);
     }
 
+    /// <summary>
+    /// Disconnect a wireless device by serial. For mDNS auto-connected serials (e.g.
+    /// <c>adb-xxx._adb-tls-connect._tcp</c>), also resolves and disconnects the advertised
+    /// host:port endpoint when disconnecting by serial alone does not match.
+    /// </summary>
+    public async Task<AdbResult> DisconnectDeviceAsync(
+        string serial,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(serial);
+
+        string? mdnsEndpoint = null;
+        if (AdbDeviceKinds.IsMdnsSerial(serial))
+        {
+            try
+            {
+                var services = await GetMdnsServicesAsync(cancellationToken).ConfigureAwait(false);
+                mdnsEndpoint = AdbDeviceKinds.FindMdnsEndpoint(serial, services);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Best effort; fall back to disconnecting by serial directly.
+            }
+        }
+
+        var result = await DisconnectAsync(serial, cancellationToken).ConfigureAwait(false);
+        if (mdnsEndpoint is not null &&
+            (!result.Success ||
+             result.CombinedOutput.Contains("no such device", StringComparison.OrdinalIgnoreCase) ||
+             result.CombinedOutput.Contains("error:", StringComparison.OrdinalIgnoreCase)))
+        {
+            var endpointResult = await DisconnectAsync(mdnsEndpoint, cancellationToken).ConfigureAwait(false);
+            if (endpointResult.Success)
+            {
+                return endpointResult;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Pair with a phone using Android 11+ wireless debugging (<c>adb pair</c>).</summary>
     public async Task<AdbPairResult> PairAsync(
         string address,
