@@ -27,6 +27,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Joruvo.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Seed %LOCALAPPDATA%\Joruvo\keymaps from the sample profiles shipped next to the exe. -->
     <Content Include="..\..\keymaps\*.json"
              Link="keymaps\%(Filename)%(Extension)"

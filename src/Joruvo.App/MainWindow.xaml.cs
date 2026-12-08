@@ -106,6 +106,7 @@ public partial class MainWindow : Window
 
     // Input/toolbar state (M4).
     private bool _controlBarVisible;
+    private bool _controlBarRailView = true;
     private DispatcherTimer? _controlBarHideTimer;
     private bool _clipboardListenerRegistered;
     private long _lastControlQueued;
@@ -713,6 +714,10 @@ public partial class MainWindow : Window
         UpdateHudLayout();
         UpdateKeymapEditorLayout();
         RefreshKeymapOverlayVisuals();
+        if (_controlBarVisible)
+        {
+            PositionControlBar();
+        }
     }
 
     private void OnWindowLocationChanged(object? sender, EventArgs e)
@@ -968,6 +973,13 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            // The Popup content is logically parented to this window, so its clicks tunnel here
+            // first. They belong to the toolbar, not to the device.
+            return;
+        }
+
         if (_keymapEditing)
         {
             if (KeymapEditLayer.TryCaptureMouse(e))
@@ -997,6 +1009,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            return;
+        }
+
         if (_keymapEditing)
         {
             return;
@@ -1019,6 +1036,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            return;
+        }
+
         if (_keymapEditing)
         {
             return;
@@ -1043,6 +1065,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            return;
+        }
+
         if (_keymapEditing || !CanInjectInput)
         {
             return;
@@ -1146,15 +1173,49 @@ public partial class MainWindow : Window
             return;
         }
 
-        ControlBarPanel.MaxWidth = Math.Max(240, Math.Min(840, RootGrid.ActualWidth - 20));
+        SetControlBarView(rail: true);
         ControlBar.IsOpen = true;
         _controlBarVisible = true;
+        PositionControlBar();
+        StartControlBarHideTimer(3.5);
+    }
+
+    /// <summary>
+    /// Switches between the compact icon rail (default) and the grouped command panel opened by
+    /// "更多". Both views share the same Popup, so switching re-centers it for the new width.
+    /// </summary>
+    private void SetControlBarView(bool rail)
+    {
+        var changed = _controlBarRailView != rail;
+        _controlBarRailView = rail;
+        ControlBarRail.Visibility = rail ? Visibility.Visible : Visibility.Collapsed;
+        ControlBarMore.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
+        if (changed && ControlBar.IsOpen)
+        {
+            PositionControlBar();
+        }
+    }
+
+    /// <summary>
+    /// Sizes the two toolbar views for the current window width and centers the Popup on the video.
+    /// The rail wraps into a second row in a narrow window instead of running off the screen.
+    /// </summary>
+    private void PositionControlBar()
+    {
+        if (RootGrid.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        ControlBarRail.MaxWidth = Math.Max(200, Math.Min(400, RootGrid.ActualWidth - 24));
+        ControlBarMore.MaxWidth = Math.Max(240, Math.Min(840, RootGrid.ActualWidth - 20));
+        ControlBarHint.Visibility = RootGrid.ActualWidth >= 520 ? Visibility.Visible : Visibility.Collapsed;
+
         ControlBarCard.UpdateLayout();
         ControlBarPanel.UpdateLayout();
-        var width = ControlBarPanel.ActualWidth;
+        var width = ControlBarCard.ActualWidth;
         ControlBar.HorizontalOffset = Math.Max(8, (RootGrid.ActualWidth - width) / 2);
         ControlBar.VerticalOffset = _isFullscreen ? 10 : 36;
-        StartControlBarHideTimer(3.5);
     }
 
     private void HideControlBar()
@@ -1167,7 +1228,18 @@ public partial class MainWindow : Window
 
         ControlBar.IsOpen = false;
         _controlBarVisible = false;
+        _controlBarRailView = true;
+        ControlBarRail.Visibility = Visibility.Visible;
+        ControlBarMore.Visibility = Visibility.Collapsed;
     }
+
+    /// <summary>
+    /// True when a preview mouse event came from the toolbar Popup. Its content is logically
+    /// parented to the window, so those events would otherwise be injected into the device before
+    /// the button can handle them.
+    /// </summary>
+    private bool IsControlBarEvent(object? source) =>
+        ControlBarCard is not null && ControlBarEventFilter.IsWithin(ControlBarCard, source);
 
     private void StartControlBarHideTimer(double seconds)
     {
@@ -1276,6 +1348,14 @@ public partial class MainWindow : Window
                 break;
             case "KeymapEditor":
                 ToggleKeymapEditMode();
+                break;
+            case "More":
+                SetControlBarView(rail: false);
+                StartControlBarHideTimer(3.5);
+                break;
+            case "Less":
+                SetControlBarView(rail: true);
+                StartControlBarHideTimer(3.5);
                 break;
             case "Close":
                 HideControlBar();
