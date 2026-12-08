@@ -2,9 +2,12 @@
 ; Build the portable folder first:  powershell -File ..\publish.ps1 -NoZip
 ; Then compile this file:           iscc Joruvo.iss
 ; The result is dist\installer\Joruvo-<version>-setup.exe
+; Nightly builds override the version: iscc /DAppVersion=0.7.2-nightly.20261208.42 Joruvo.iss
 
 #define AppName "Joruvo"
-#define AppVersion "0.7.1"
+#ifndef AppVersion
+  #define AppVersion "0.7.1"
+#endif
 #define AppPublisher "Joruvo"
 #define AppExeName "Joruvo.exe"
 #define SourceDir "..\dist\Joruvo"
