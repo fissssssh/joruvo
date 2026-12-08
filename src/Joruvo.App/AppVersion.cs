@@ -8,20 +8,41 @@ public static class AppVersion
 {
     public static JoruvoVersion Current { get; } = Resolve();
 
-    public static string Display => Current.ToString();
+    /// <summary>Version text shown in the UI. Nightly builds keep their pre-release suffix.</summary>
+    public static string Display { get; } = FormatDisplay(InformationalVersionText, Current);
+
+    private static string? InformationalVersionText =>
+        typeof(AppVersion).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+
+    /// <summary>
+    /// Drops the build metadata ("+&lt;commit&gt;") the SDK appends while keeping a pre-release suffix,
+    /// so nightly builds stay identifiable in the settings page.
+    /// </summary>
+    internal static string FormatDisplay(string? informationalVersion, JoruvoVersion fallback)
+    {
+        if (!string.IsNullOrWhiteSpace(informationalVersion))
+        {
+            var plus = informationalVersion.IndexOf('+', StringComparison.Ordinal);
+            var display = (plus >= 0 ? informationalVersion[..plus] : informationalVersion).Trim();
+            if (display.Length > 0)
+            {
+                return display;
+            }
+        }
+
+        return fallback.ToString();
+    }
 
     private static JoruvoVersion Resolve()
     {
-        var assembly = typeof(AppVersion).Assembly;
-        var informational = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-            .InformationalVersion;
-        if (JoruvoVersion.TryParse(informational, out var version))
+        if (JoruvoVersion.TryParse(InformationalVersionText, out var version))
         {
             return version;
         }
 
-        return JoruvoVersion.TryParse(assembly.GetName().Version?.ToString(), out var fallback)
+        return JoruvoVersion.TryParse(typeof(AppVersion).Assembly.GetName().Version?.ToString(), out var fallback)
             ? fallback
             : new JoruvoVersion(0, 0, 0);
     }
