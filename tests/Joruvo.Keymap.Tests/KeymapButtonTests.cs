@@ -8,11 +8,10 @@ public sealed class KeymapButtonTests
 {
     private static (KeymapRuntime Runtime, RecordingInputSink Sink, TestClock Clock) Create(
         string bindings,
-        string mouse = "{}",
         int width = 1000,
         int height = 500)
     {
-        var profile = KeymapTestKit.CompileBindings(bindings, mouse);
+        var profile = KeymapTestKit.CompileBindings(bindings);
         var sink = new RecordingInputSink();
         var clock = new TestClock();
         var runtime = new KeymapRuntime(sink, clock: clock.Read);
@@ -515,15 +514,15 @@ public sealed class KeymapButtonTests
         {
           "version": 1,
           "name": "pointer",
-          "mouse": { "right": { "type": "mouseLook", "pointer": 0 } },
           "bindings": [
+            { "key": "F9", "type": "fps", "at": [0.5, 0.5], "radius": 0.2, "pointer": 0 },
             { "key": "Z", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1], "pointer": 0 }
           ]
         }
         """);
 
         Assert.False(conflict.IsValid);
-        Assert.Contains(conflict.Issues, issue => issue.Path == "bindings[0].pointer");
+        Assert.Contains(conflict.Issues, issue => issue.Path == "bindings[1].pointer");
     }
 
     [Fact]

@@ -41,10 +41,7 @@ public static class KeymapCompiler
         private int _canvasWidth;
         private int _canvasHeight;
         private int _lookPointer = -1;
-        private int? _switchKey;
         private string? _orientation;
-        private CompiledMouseConfig _mouse = new();
-        private CompiledMouseLook? _mouseLook;
         private CompiledMouseLook? _buttonLook;
         private CompiledBinding? _buttonLookOwner;
 
@@ -83,9 +80,6 @@ public static class KeymapCompiler
             }
 
             CompileCanvas();
-            CompileSwitchKey();
-            _mouse = CompileMouse();
-            ValidateMousePointers();
 
             if (_profile.Bindings is { Count: > 0 } bindings)
             {
@@ -95,12 +89,7 @@ public static class KeymapCompiler
                 }
             }
 
-            if (_buttonLook is not null && _mouseLook is not null)
-            {
-                Error("look", "mouse.mouseLook 与 FPS 视角只能配置一个。");
-            }
-
-            var look = _buttonLook ?? _mouseLook;
+            var look = _buttonLook;
             var hasFpsOrFire = _bindings.Any(
                 binding => binding.Action.Kind is KeymapActionKind.Fps or KeymapActionKind.Fire);
             // tapToggle can enter FPS too, so it also needs the reserved camera pointer even when
@@ -124,8 +113,6 @@ public static class KeymapCompiler
                     }
                 }
             }
-
-            ValidateSwitchKeyCollision();
 
             if (HasErrors)
             {
@@ -151,13 +138,10 @@ public static class KeymapCompiler
                 SourcePath = _source,
                 Priority = _profile.Priority,
                 Package = Blank(_profile.Match?.Package),
-                Activity = Blank(_profile.Match?.Activity),
                 Orientation = _orientation,
-                SwitchKey = _switchKey,
                 Bindings = _bindings,
                 BindingsByKey = byKey,
                 BindingsByMouse = byMouse,
-                Mouse = _mouse,
                 Look = look,
                 LookOwner = _buttonLookOwner,
                 LookPointer = effectiveLookPointer,
@@ -219,246 +203,6 @@ public static class KeymapCompiler
 
             Error("canvas.orientation", $"未知的 orientation=\"{orientation}\"；应为 landscape、portrait 或省略。");
             return null;
-        }
-
-        private void CompileSwitchKey()
-        {
-            if (string.IsNullOrWhiteSpace(_profile.SwitchKey))
-            {
-                return;
-            }
-
-            if (!KeymapNames.TryParse(_profile.SwitchKey, out var virtualKey))
-            {
-                Error("switchKey", $"无法识别的按键 \"{_profile.SwitchKey}\"。可使用 W、Space、F12 或 VK:0x57。");
-                return;
-            }
-
-            _switchKey = virtualKey;
-        }
-
-        private CompiledMouseConfig CompileMouse()
-        {
-            CompiledMouseBinding? left = null;
-            CompiledMouseBinding? right = null;
-            CompiledMouseBinding? middle = null;
-            CompiledMouseBinding? x1 = null;
-            CompiledMouseBinding? x2 = null;
-            CompiledWheel? wheel = null;
-
-            if (_profile.Mouse is not null)
-            {
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var (rawName, binding) in _profile.Mouse)
-                {
-                    var name = rawName.Trim().ToLowerInvariant();
-                    var path = $"mouse.{rawName}";
-                    if (!seen.Add(name))
-                    {
-                        Error(path, $"重复的鼠标配置 \"{rawName}\"。");
-                        continue;
-                    }
-
-                    if (binding is null)
-                    {
-                        Error(path, "鼠标配置不能为 null。");
-                        continue;
-                    }
-
-                    if (name == "wheel")
-                    {
-                        wheel = CompileWheel(binding, path);
-                        continue;
-                    }
-
-                    var compiled = name switch
-                    {
-                        "left" => CompileMouseBinding(binding, path),
-                        "right" => CompileMouseBinding(binding, path),
-                        "middle" => CompileMouseBinding(binding, path),
-                        "x1" => CompileMouseBinding(binding, path),
-                        "x2" => CompileMouseBinding(binding, path),
-                        _ => null,
-                    };
-
-                    if (name is not ("left" or "right" or "middle" or "x1" or "x2"))
-                    {
-                        Error(path, $"未知的鼠标按键 \"{rawName}\"；应为 left、right、middle、x1、x2 或 wheel。");
-                        continue;
-                    }
-
-                    switch (name)
-                    {
-                        case "left":
-                            left = compiled;
-                            break;
-                        case "right":
-                            right = compiled;
-                            break;
-                        case "middle":
-                            middle = compiled;
-                            break;
-                        case "x1":
-                            x1 = compiled;
-                            break;
-                        case "x2":
-                            x2 = compiled;
-                            break;
-                    }
-                }
-            }
-
-            return new CompiledMouseConfig
-            {
-                Left = left,
-                Right = right,
-                Middle = middle,
-                X1 = x1,
-                X2 = x2,
-                Wheel = wheel,
-                LookPointer = _lookPointer,
-            };
-        }
-
-        private CompiledWheel? CompileWheel(KeymapMouseBinding binding, string path)
-        {
-            var type = NormalizeType(binding.Type);
-            if (type is not null && type != "wheel")
-            {
-                Error(path + ".type", $"mouse.wheel 的 type 必须是 wheel，当前为 \"{binding.Type}\"。");
-            }
-
-            var dx = binding.Dx ?? 0;
-            var dy = binding.Dy ?? 1;
-            if (!double.IsFinite(dx) || !double.IsFinite(dy))
-            {
-                Error(path, "滚轮 dx/dy 必须是有限数字。");
-                return null;
-            }
-
-            if (Math.Abs(dx) > 16 || Math.Abs(dy) > 16)
-            {
-                Error(path, "滚轮 dx/dy 超出 ±16 的协议范围。");
-            }
-
-            return new CompiledWheel(dx, dy, CompilePoint(binding.At, path + ".at"));
-        }
-
-        private CompiledMouseBinding? CompileMouseBinding(KeymapMouseBinding binding, string path)
-        {
-            var type = NormalizeType(binding.Type);
-            if (type is null)
-            {
-                Error(path + ".type", "缺少鼠标动作 type（tap/longPress/key/mouseLook/wheel/none）。");
-                return null;
-            }
-
-            if (type == "none")
-            {
-                return null;
-            }
-
-            if (type == "mouselook")
-            {
-                if (_lookPointer >= 0)
-                {
-                    Error(path, "一个 profile 只能有一个 mouseLook 绑定。");
-                    return null;
-                }
-
-                var look = CompileMouseLook(binding, path);
-                if (look is null)
-                {
-                    return null;
-                }
-
-                _lookPointer = look.Pointer;
-                _mouseLook = look;
-                return new CompiledMouseBinding(null, look);
-            }
-
-            var action = type switch
-            {
-                "tap" => CompileTap(binding.At, binding.Duration ?? 50, binding.Hold ?? false, binding.Pointer, path, "tap", false, 0),
-                "longpress" => CompileTap(binding.At, binding.Duration ?? 650, binding.Hold ?? false, binding.Pointer, path, "longPress", false, 0),
-                "key" => CompileKeyAction(binding.Key, binding.AndroidKey, binding.KeyAction, path),
-                "text" => CompileText(binding.Text, binding.Paste, path),
-                _ => null,
-            };
-
-            if (action is null)
-            {
-                if (type is not ("tap" or "longpress" or "key" or "text"))
-                {
-                    Error(path + ".type", $"鼠标动作不支持 type=\"{binding.Type}\"；可用 tap、longPress、key、mouseLook、wheel、none。");
-                }
-
-                return null;
-            }
-
-            return new CompiledMouseBinding(action, null);
-        }
-
-        private CompiledMouseLook? CompileMouseLook(KeymapMouseBinding binding, string path)
-        {
-            var pointer = ValidatePointer(binding.Pointer ?? 0, path + ".pointer") ?? 0;
-            var center = CompilePoint(binding.Center, path + ".center") ?? new KeymapPoint(0.5, 0.5);
-            var radius = binding.Radius is null ? new KeymapPoint(0.20, 0.26) : CompilePoint(binding.Radius, path + ".radius");
-            if (radius is null)
-            {
-                return null;
-            }
-
-            if (radius.Value.X <= 0 || radius.Value.Y <= 0)
-            {
-                Error(path + ".radius", "鼠标视角半径必须大于 0。");
-                return null;
-            }
-
-            if (radius.Value.X > 0.45 || radius.Value.Y > 0.45)
-            {
-                Warn(path + ".radius", "鼠标视角半径大于 0.45，运行时会被钳制到 0.45。");
-            }
-
-            var mode = MouseLookMode.Recenter;
-            if (!string.IsNullOrWhiteSpace(binding.Mode))
-            {
-                switch (binding.Mode.Trim().ToLowerInvariant())
-                {
-                    case "recenter":
-                        break;
-                    case "clamp":
-                        mode = MouseLookMode.Clamp;
-                        break;
-                    case "unbounded":
-                        mode = MouseLookMode.Unbounded;
-                        break;
-                    default:
-                        Error(path + ".mode", $"未知的 mouseLook mode=\"{binding.Mode}\"；应为 recenter、clamp 或 unbounded。");
-                        break;
-                }
-            }
-
-            double? sensitivity = null;
-            if (binding.Sensitivity is { } value)
-            {
-                if (!double.IsFinite(value) || value is <= 0 or > 20)
-                {
-                    Error(path + ".sensitivity", "鼠标视角灵敏度必须在 0.05–20 之间（1.0 = 每个 Raw 计数移动 1 像素）。");
-                }
-                else
-                {
-                    sensitivity = value;
-                }
-            }
-
-            return new CompiledMouseLook(
-                sensitivity,
-                binding.InvertY,
-                pointer,
-                center.Clamp(),
-                new KeymapPoint(Math.Min(radius.Value.X, 0.45), Math.Min(radius.Value.Y, 0.45)),
-                mode);
         }
 
         /// <summary>
@@ -557,30 +301,6 @@ public static class KeymapCompiler
             }
 
             return value.Value;
-        }
-
-        /// <summary>Mouse actions compiled before the look binding may still use the reserved pointer explicitly.</summary>
-        private void ValidateMousePointers()
-        {
-            if (_lookPointer < 0)
-            {
-                return;
-            }
-
-            foreach (var (name, binding) in new (string Name, CompiledMouseBinding? Binding)[]
-                     {
-                         ("left", _mouse.Left),
-                         ("right", _mouse.Right),
-                         ("middle", _mouse.Middle),
-                         ("x1", _mouse.X1),
-                         ("x2", _mouse.X2),
-                     })
-            {
-                if (binding?.Action?.Pointer == _lookPointer)
-                {
-                    Error($"mouse.{name}.pointer", $"指针 {_lookPointer} 已被鼠标视角保留，动作不能使用。");
-                }
-            }
         }
 
         private void CompileBinding(KeymapBinding binding, string path)
@@ -1040,7 +760,7 @@ public static class KeymapCompiler
             var pointer = type == "fps" ? null : ValidatePointer(binding.Pointer, path + ".pointer");
             if (pointer is not null && pointer == _lookPointer)
             {
-                Error(path + ".pointer", $"指针 {pointer} 已被鼠标视角保留，动作不能使用。");
+                Error(path + ".pointer", $"指针 {pointer} 已被 FPS 视角保留，动作不能使用。");
                 return null;
             }
 
@@ -1442,7 +1162,7 @@ public static class KeymapCompiler
 
             if (pointer is not null && pointer == _lookPointer)
             {
-                Error(path + ".pointer", $"指针 {pointer} 已被鼠标视角保留，动作不能使用。");
+                Error(path + ".pointer", $"指针 {pointer} 已被 FPS 视角保留，动作不能使用。");
                 return null;
             }
 
@@ -1808,20 +1528,6 @@ public static class KeymapCompiler
             return false;
         }
 
-        private void ValidateSwitchKeyCollision()
-        {
-            if (_switchKey is { } switchKey && _byKey.ContainsKey(switchKey))
-            {
-                Warn("switchKey", "switchKey 同时也是某个绑定的触发键；切换键优先。");
-            }
-
-            if (_switchKey is { } boostSwitch &&
-                _bindings.Any(binding => binding.Action.BoostKeys.Contains(boostSwitch)))
-            {
-                Warn("switchKey", "switchKey 同时也是 joystick 的 boostKey；切换键优先，boost 不会生效。");
-            }
-        }
-
         /// <summary>
         /// Lower-cases a type name and normalizes the one spelling that differs from the JSON
         /// canonical name (<c>tapToggle</c> is stored as <c>toggletap</c> internally).
@@ -1849,7 +1555,6 @@ public static class KeymapCompiler
                 "text" => "text",
                 "wheel" => "wheel",
                 "macro" => "macro",
-                "mouselook" => "mouselook",
                 _ => type.Trim().ToLowerInvariant(),
             };
         }

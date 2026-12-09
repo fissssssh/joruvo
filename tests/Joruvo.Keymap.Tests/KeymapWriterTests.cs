@@ -9,7 +9,6 @@ public sealed class KeymapWriterTests
           "version": 1,
           "name": "writer sample",
           "canvas": { "mode": "normalized" },
-          "switchKey": "F12",
           "bindings": [
             { "id": "fire", "name": "开火", "key": "F8", "type": "tap", "at": [0.8, 0.7], "duration": 60,
               "box": [0.08, 0.05] },
@@ -28,7 +27,6 @@ public sealed class KeymapWriterTests
 
         var json = KeymapWriter.Serialize(parsed.Profile!);
         Assert.Contains("\"name\": \"writer sample\"", json);
-        Assert.Contains("\"switchKey\": \"F12\"", json);
         Assert.Contains("\"box\"", json);
         Assert.Contains("\"boostKey\": \"LeftShift\"", json);
         Assert.Contains("\"strength\": 0.5", json);

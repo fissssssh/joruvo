@@ -10,8 +10,8 @@ public sealed class KeymapParserTests
         Assert.True(result.IsValid, string.Join(Environment.NewLine, result.Issues));
         Assert.Equal("和平精英（模板）", result.Compiled!.Name);
         Assert.Equal("com.tencent.tmgp.pubgmhd", result.Compiled.Package);
-        Assert.Equal(5, result.Compiled.BindingCount);
-        Assert.NotNull(result.Compiled.Mouse.Right?.Look);
+        Assert.Equal(6, result.Compiled.BindingCount);
+        Assert.NotNull(result.Compiled.Look);
         Assert.Equal(0, result.Compiled.LookPointer);
         Assert.Equal(10, result.Compiled.Priority);
         Assert.Contains("landscape", result.Compiled.Orientation);

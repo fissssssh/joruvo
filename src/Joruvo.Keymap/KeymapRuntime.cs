@@ -7,7 +7,7 @@ namespace Joruvo.Keymap;
 /// <summary>Live options that are not part of a profile file.</summary>
 public sealed class KeymapRuntimeOptions
 {
-    /// <summary>Master switch. The profile switch key can still toggle this at runtime.</summary>
+    /// <summary>Master switch for embedding; the app keeps it enabled while a profile is loaded.</summary>
     public bool Enabled { get; set; } = true;
 }
 
@@ -62,7 +62,7 @@ public readonly record struct KeymapRuntimeStatus(
 /// <summary>
 /// Runs a compiled keymap: matches key/mouse events against the active profile, schedules button
 /// actions (tap/swipe/joystick/fire/lookPad/fps/...) with millisecond timing, allocates touch
-/// pointers, leases the camera finger between FPS/fire/mouse-look and leaves unmatched events to
+/// pointers, leases the camera finger between FPS/fire and leaves unmatched events to
 /// the app's native fallback policy.
 /// </summary>
 public sealed partial class KeymapRuntime : ITouchSink, IDisposable
@@ -77,7 +77,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     /// A movement gap at least this long is treated as a new look gesture. Android cancels an
     /// injected touch when the phone screen is touched physically, so the camera finger is lifted
     /// and pressed again at its current position before the new movement is applied. Only the
-    /// FPS/mouse-look camera finger is re-pressed: a lookPad finger holds a game button and stays
+    /// FPS camera finger is re-pressed: a lookPad finger holds a game button and stays
     /// down until its key is released.
     /// </summary>
     public const int LookRebaseIdleMs = 200;
@@ -105,17 +105,10 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     private int _mouseY;
     private KeymapModifiers _modifiers;
     private string? _orientationWarning;
-    private int? _switchKeyDown;
     private long _lastLookFlush;
     private long _lastLookInputMs;
     private bool _disposed;
 
-    private bool _lookPending;
-    private PointerButton? _lookButton;
-    private int _lookPressX;
-    private int _lookPressY;
-    private int _lookTravel;
-    private bool _mouseLeaseAcquired;
     private bool _lookNotified;
     private bool _fpsMode;
     private KeymapPoint? _pendingCursor;
@@ -213,9 +206,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         _orientationWarning = null;
         ConfigureLook();
         ConfigurePadLook();
-        _lookPending = false;
-        _lookButton = null;
-        _mouseLeaseAcquired = false;
         _fpsMode = false;
         _pendingCursor = null;
         _randomOffsetEnabled = profile?.RandomOffset ?? false;
@@ -225,9 +215,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (profile is not null && log)
         {
-            _log?.Invoke(
-                $"keymap: profile \"{profile.Name}\" ({profile.BindingCount} 绑定, " +
-                $"{(profile.Mouse.HasAny ? "含鼠标映射" : "无鼠标映射")})");
+            _log?.Invoke($"keymap: profile \"{profile.Name}\" ({profile.BindingCount} 绑定)");
         }
 
         StateChanged?.Invoke();
@@ -247,7 +235,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         if (_active.Count > 0 || _pressed.Count > 0 || _pressedMouse.Count > 0 ||
-            _look.IsActive || _padLook.IsActive || _lookPending || _fpsMode)
+            _look.IsActive || _padLook.IsActive || _fpsMode)
         {
             // A resolution/rotation change releases stale action coordinates, but the physical
             // boost key may still be down; keep it so the next auto-repeat starts boosted.
@@ -274,18 +262,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         if (_disposed || _profile is null)
         {
             return false;
-        }
-
-        if (_profile.SwitchKey is { } switchKey && MatchesSwitchKey(switchKey, virtualKey))
-        {
-            _switchKeyDown = virtualKey;
-            Options.Enabled = !Options.Enabled;
-            // Toggling the whole keymap releases injected input, but a physically held boost key
-            // should still apply when the keymap is re-enabled and W repeats.
-            ReleaseAll(keepHeldBoosts: true);
-            _log?.Invoke("keymap: " + (Options.Enabled ? "enabled" : "disabled") + " (switch key)");
-            StateChanged?.Invoke();
-            return true;
         }
 
         if (!Options.Enabled)
@@ -333,12 +309,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             UpdateJoystickBoosts(_clock());
         }
 
-        if (_switchKeyDown == virtualKey)
-        {
-            _switchKeyDown = null;
-            return true;
-        }
-
         if (_aliasKeys.Remove(virtualKey))
         {
             return true;
@@ -382,47 +352,11 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return true;
         }
 
-        var binding = _profile.Mouse.ForButton(button);
-        if (binding is null)
-        {
-            return false;
-        }
-
-        if (IsInactiveInFps(binding.Action))
-        {
-            return false;
-        }
-
-        if (binding.Look is not null)
-        {
-            if (_lookButton is not null)
-            {
-                return true;
-            }
-
-            _lookPending = true;
-            _lookButton = button;
-            _lookPressX = x;
-            _lookPressY = y;
-            _lookTravel = 0;
-            return true;
-        }
-
-        if (binding.Action is null || _pressedMouse.ContainsKey(button))
-        {
-            return binding.Action is not null;
-        }
-
-        var pressed = new PressedBinding(null, binding.Action);
-        _pressedMouse[button] = pressed;
-        StartAction(binding.Action, pressed, _clock());
-        return true;
+        return false;
     }
 
     public bool MouseMove(int x, int y)
     {
-        var dx = x - _mouseX;
-        var dy = y - _mouseY;
         SetMousePosition(x, y);
         if (_disposed || _profile is null || !Options.Enabled)
         {
@@ -431,24 +365,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (_padLook.IsActive)
         {
-            return true;
-        }
-
-        if (_lookPending)
-        {
-            _lookTravel += Math.Abs(dx) + Math.Abs(dy);
-            if (_look.IsActive)
-            {
-                // FPS/fire already owns the camera finger; this press only added a click candidate.
-                _lookPending = false;
-                return true;
-            }
-
-            if (_lookTravel > 3 && AcquireLook("mouse"))
-            {
-                _mouseLeaseAcquired = true;
-            }
-
             return true;
         }
 
@@ -474,54 +390,10 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return true;
         }
 
-        if (_lookButton == button)
-        {
-            if (_mouseLeaseAcquired)
-            {
-                ReleaseLook("mouse");
-                _mouseLeaseAcquired = false;
-            }
-
-            _lookPending = false;
-            _lookButton = null;
-            return true;
-        }
-
         return false;
     }
 
-    /// <summary>Mouse wheel; returns false when the profile has no wheel mapping.</summary>
-    public bool Wheel(double notches, int x, int y)
-    {
-        SetMousePosition(x, y);
-        if (_disposed || _profile?.Mouse.Wheel is not { } wheel || !Options.Enabled || !FrameKnown)
-        {
-            return false;
-        }
-
-        notches = Math.Clamp(notches, -16, 16);
-        if (notches == 0)
-        {
-            return true;
-        }
-
-        var point = wheel.At is { } at ? Resolve(at) : (_mouseX, _mouseY);
-        if (point is null)
-        {
-            return false;
-        }
-
-        _sink.Scroll(
-            point.Value.X,
-            point.Value.Y,
-            _frameWidth,
-            _frameHeight,
-            (float)(wheel.Dx * notches),
-            (float)(wheel.Dy * notches));
-        return true;
-    }
-
-    /// <summary>Relative movement from Raw Input while mouse look is (or is about to be) active.</summary>
+    /// <summary>Relative movement from Raw Input while a look source owns the camera finger.</summary>
     public bool AddLookDelta(int deltaX, int deltaY)
     {
         if (_disposed || !Options.Enabled)
@@ -579,20 +451,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return true;
         }
 
-        if (!_lookPending)
-        {
-            return false;
-        }
-
-        if (!AcquireLook("mouse"))
-        {
-            return false;
-        }
-
-        _mouseLeaseAcquired = true;
-        _look.AddDelta(deltaX, deltaY);
-        Flush(now);
-        return true;
+        return false;
     }
 
     /// <summary>Emits buffered look movement and scheduled action steps. Call at ~4 ms from the UI timer.</summary>
@@ -686,9 +545,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             _padLook.Deactivate();
         }
 
-        _lookPending = false;
-        _lookButton = null;
-        _mouseLeaseAcquired = false;
         _fpsMode = false;
         _pendingCursor = null;
         _pool.ReleaseAll();
@@ -1004,7 +860,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             (float)action.WheelDy);
     }
 
-    // ---- mouse look and coordinates ---------------------------------------------------------
+    // ---- look and coordinates --------------------------------------------------------------
 
     private void ConfigureLook()
     {
@@ -1021,8 +877,8 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     }
 
     /// <summary>
-    /// FPS/fire use the global camera finger even when a profile has no mouseLook entry; reserve
-    /// pointer 0 in that case so a normal button can never reuse the same Android pointer id.
+    /// FPS/fire use the global camera finger; reserve pointer 0 when the profile has no fps look
+    /// so a normal button can never reuse the same Android pointer id.
     /// </summary>
     private static int ResolveLookPointer(CompiledProfile? profile)
     {
@@ -1072,7 +928,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     }
 
     /// <summary>
-    /// Adds one look lease. Several buttons can rotate the camera (FPS mode, fire, mouse look);
+    /// Adds one look lease. FPS mode and fire can both rotate the camera;
     /// the first lease presses the look finger and the last release lifts it.
     /// </summary>
     private bool AcquireLook(string source)
@@ -1082,7 +938,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (_look.IsActive)
         {
-            _lookPending = false;
             _lastLookInputMs = _clock();
             return true;
         }
@@ -1093,7 +948,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
         catch (InvalidOperationException)
         {
-            _log?.Invoke("keymap: 鼠标视角需要先收到视频帧");
+            _log?.Invoke("keymap: 视角需要先收到视频帧");
             if (count == 0)
             {
                 _lookLeases.Remove(source);
@@ -1106,8 +961,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return false;
         }
 
-        _lookPending = false;
-        _lookTravel = 0;
         _lastLookFlush = 0;
         _lastLookInputMs = _clock();
         NotifyLookState();
@@ -1378,20 +1231,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             windows: (_modifiers & KeymapModifiers.Windows) != 0);
     }
 
-    private static bool MatchesSwitchKey(int switchKey, int virtualKey)
-    {
-        foreach (var key in KeymapNames.MatchingKeys(switchKey))
-        {
-            if (key == virtualKey)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // ---- ITouchSink (mouse look) ------------------------------------------------------------
+    // ---- ITouchSink (look) ------------------------------------------------------------------
 
     void ITouchSink.TouchDown(int pointerId, int x, int y, int screenWidth, int screenHeight)
     {

@@ -1123,15 +1123,6 @@ internal sealed class MirrorInput : IDisposable
             return false;
         }
 
-        if (_keymap is not null)
-        {
-            _keymap.SetModifiers(CurrentModifiers());
-            if (_keymap.Wheel(delta / 120.0, x, y))
-            {
-                return true;
-            }
-        }
-
         return _router!.Wheel(delta / 120.0, x, y);
     }
 

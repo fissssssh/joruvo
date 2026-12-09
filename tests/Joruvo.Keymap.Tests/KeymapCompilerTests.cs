@@ -267,26 +267,6 @@ public sealed class KeymapCompilerTests
     }
 
     [Fact]
-    public void MouseLookReservesPointer()
-    {
-        var result = KeymapTestKit.Load("""
-        {
-          "version": 1,
-          "name": "conflict",
-          "mouse": {
-            "right": { "type": "mouseLook", "pointer": 0 }
-          },
-          "bindings": [
-            { "key": "F", "type": "tap", "at": [0.5, 0.5], "pointer": 0 }
-          ]
-        }
-        """);
-
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Issues, issue => issue.Message.Contains("保留", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void KeyAction_ParsesAndroidKeyNameAndNumericCode()
     {
         var profile = KeymapTestKit.Compile("""
@@ -305,25 +285,6 @@ public sealed class KeymapCompilerTests
         Assert.Contains(profile.Bindings, item => item.Action.AndroidKeyCode == 3);
         Assert.Contains(profile.Bindings, item => item.Action.AndroidKeyCode == 4);
         Assert.Contains(profile.Bindings, item => item.Action.AndroidKeyCode == 26);
-    }
-
-    [Fact]
-    public void SwitchKey_IsCompiledAndWarnedWhenAlsoBound()
-    {
-        var result = KeymapTestKit.Load("""
-        {
-          "version": 1,
-          "name": "switch",
-          "switchKey": "F12",
-          "bindings": [
-            { "key": "F12", "type": "tap", "at": [0.5, 0.5] }
-          ]
-        }
-        """);
-
-        Assert.True(result.IsValid, string.Join(Environment.NewLine, result.Issues));
-        Assert.Equal(KeymapTestKit.Vk("F12"), result.Compiled!.SwitchKey);
-        Assert.Contains(result.Issues, issue => issue.Severity == KeymapIssueSeverity.Warning);
     }
 
     [Fact]
@@ -436,26 +397,6 @@ public sealed class KeymapCompilerTests
     }
 
     [Fact]
-    public void FpsLookAndMouseLook_AreMutuallyExclusive()
-    {
-        var result = KeymapTestKit.Load("""
-        {
-          "version": 1,
-          "name": "both looks",
-          "mouse": { "right": { "type": "mouseLook", "center": [0.45, 0.5], "radius": [0.3, 0.3] } },
-          "bindings": [
-            { "key": "F9", "type": "fps", "at": [0.5, 0.5], "radius": 0.2 }
-          ]
-        }
-        """);
-
-        Assert.False(result.IsValid);
-        Assert.Contains(
-            result.Issues,
-            issue => issue.Path == "look" && issue.Message.Contains("只能配置一个", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void Fps_LookPointerIsReservedFromButtons()
     {
         var result = KeymapTestKit.Load("""
@@ -497,21 +438,6 @@ public sealed class KeymapCompilerTests
             issue => issue.Severity == KeymapIssueSeverity.Warning &&
                      issue.Path == "bindings[1]" &&
                      issue.Message.Contains("只有一个视角范围", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MouseLook_DefaultsAndClampsRadius()
-    {
-        var profile = KeymapTestKit.CompileBindings("[]", """
-        { "right": { "type": "mouseLook", "radius": 0.9 } }
-        """);
-
-        var look = profile.Mouse.Right!.Look!;
-        Assert.Equal(0.45, look.Radius.X);
-        Assert.Equal(0.45, look.Radius.Y);
-        Assert.Equal(0.5, look.Center.X);
-        Assert.Equal(0, look.Pointer);
-        Assert.Equal(MouseLookMode.Recenter, look.Mode);
     }
 
     [Fact]
@@ -698,21 +624,5 @@ public sealed class KeymapCompilerTests
         Assert.Contains(result.Issues, issue =>
             issue.Severity == KeymapIssueSeverity.Error &&
             issue.Message.Contains("未知的动作类型", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void UnknownMouseButton_IsRejected()
-    {
-        var result = KeymapTestKit.Load("""
-        {
-          "version": 1,
-          "name": "mouse",
-          "mouse": { "back": { "type": "tap", "at": [0.5, 0.5] } },
-          "bindings": []
-        }
-        """);
-
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Issues, issue => issue.Path == "mouse.back");
     }
 }

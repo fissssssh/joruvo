@@ -183,6 +183,22 @@
                             Margin="2,0,0,0"
                             Click="OnToggleInspectorClick"
                             ToolTip="显示 / 隐藏属性检查器" />
+                    <StackPanel Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="9,0,0,0"
+                                ToolTip="关闭后触摸落点、点按时长与摇杆路径不再随机；随机幅度仍在配置文件（randomOffsetPixels）中设置">
+                        <TextBlock Text="拟人随机"
+                                   Style="{StaticResource Caption}"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,7,0" />
+                        <CheckBox x:Name="RandomOffsetToggle"
+                                  AutomationProperties.Name="拟人随机"
+                                  Style="{StaticResource ToggleSwitch}"
+                                  VerticalAlignment="Center"
+                                  Checked="OnRandomOffsetToggleChanged"
+                                  Unchecked="OnRandomOffsetToggleChanged" />
+                    </StackPanel>
                     <Border Width="1"
                             Height="18"
                             Background="{StaticResource DividerBrush}"
@@ -807,6 +823,27 @@
                                 <StackPanel>
                                     <TextBlock Text="间隔 / 等待 ms（连点 / 双击）" Style="{StaticResource InspectorLabel}" />
                                     <TextBox x:Name="IntervalBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="CountRow" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="连点次数（2–10，空 = 2）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="CountBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="WheelAmountRow" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="滚动量 X（dx，−16…16）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="DxBox" Style="{StaticResource InspectorInput}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="滚动量 Y（dy，−16…16）" Style="{StaticResource InspectorLabel}" />
+                                    <TextBox x:Name="DyBox" Style="{StaticResource InspectorInput}" />
                                 </StackPanel>
                             </Grid>
                             <Grid x:Name="PointerRow" Margin="0,8,0,0">

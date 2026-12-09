@@ -148,11 +148,10 @@ joruvo tcpip --serial emulator-5554
 配置目录默认 `%LOCALAPPDATA%\Joruvo\keymaps`；打开设置页或首次投屏时，若用户目录为空，程序目录的
 `keymaps\*.json` 会被复制过去。修改后约 300 ms 热加载，解析失败保留上一次成功版本并记录 JSON 路径/行号。
 
-`F3` → **键位映射** → **键位配置文件** 手动选择 JSON，保存后立即切换。profile 的 `switchKey`
-（示例为 `F12`）开关整个键位层；工具栏“切换键位”循环切换配置。程序默认不按前台包名自动匹配，
-需要时用 `--keymap-auto`；设置页没有该开关，保存一次设置会把它写回关闭状态。
+`F3` → **键位映射** → **键位配置文件** 手动选择 JSON，保存后立即切换；工具栏“切换键位”循环切换配置。
+程序默认不按前台包名自动匹配，需要时用 `--keymap-auto`；设置页没有该开关，保存一次设置会把它写回关闭状态。
 
-未选择配置、关闭“启用键位映射”或用 `switchKey` 关闭键位层时自动进入**直控**：左键点击/长按/拖动、
+未选择配置或关闭“启用键位映射”时自动进入**直控**：左键点击/长按/拖动、
 滚轮、右键 BACK、中键 HOME、X1 多任务、X2 通知栏，键盘按 Android 键码输入；`Ctrl+C` / `Ctrl+X`
 走设备复制/剪切，`Ctrl+V` 粘贴本机剪贴板。键位层激活时只保留左键与滚轮作为触摸回退，其余输入必须由
 profile 消费。
@@ -164,7 +163,7 @@ joruvo keymap keymaps
 
 示例：
 
-- [`keymaps/example.json`](keymaps/example.json)：鼠标映射、点按、按住、连点、滑动、宏、`when` 条件。
+- [`keymaps/example.json`](keymaps/example.json)：相对视角、点按、按住、连点、滑动、宏、`when` 条件。
 - [`keymaps/example-buttons.json`](keymaps/example-buttons.json)：圆形摇杆、相对视角、拖动视角、组合按住、多击。
 
 完整字段、动作语义与编辑器规则见 [键位映射](docs/键位映射.md) 与 [`keymaps/README.md`](keymaps/README.md)。

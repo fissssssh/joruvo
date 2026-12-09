@@ -195,7 +195,7 @@ public sealed record CompiledBinding(
     public bool Hidden { get; init; }
 }
 
-/// <summary>Mouse-look tuning from a profile; null properties fall back to the global settings.</summary>
+/// <summary>Camera-look tuning from the FPS button; null properties fall back to the global settings.</summary>
 public sealed record CompiledMouseLook(
     double? Sensitivity,
     bool? InvertY,
@@ -203,47 +203,6 @@ public sealed record CompiledMouseLook(
     KeymapPoint Center,
     KeymapPoint Radius,
     MouseLookMode Mode);
-
-/// <summary>A mouse button remap: either an action (tap/key/…) or relative mouse look.</summary>
-public sealed record CompiledMouseBinding(CompiledAction? Action, CompiledMouseLook? Look);
-
-/// <summary>Wheel behaviour; <see cref="Dx"/>/<see cref="Dy"/> are multiplied by the notch count.</summary>
-public sealed record CompiledWheel(double Dx, double Dy, KeymapPoint? At);
-
-/// <summary>All mouse remaps of a profile.</summary>
-public sealed class CompiledMouseConfig
-{
-    public CompiledMouseBinding? Left { get; init; }
-
-    public CompiledMouseBinding? Right { get; init; }
-
-    public CompiledMouseBinding? Middle { get; init; }
-
-    public CompiledMouseBinding? X1 { get; init; }
-
-    public CompiledMouseBinding? X2 { get; init; }
-
-    public CompiledWheel? Wheel { get; init; }
-
-    /// <summary>The reserved pointer used by relative mouse look, or -1 when the profile has no look.</summary>
-    public int LookPointer { get; init; } = -1;
-
-    public bool HasAny =>
-        Left is not null || Right is not null || Middle is not null || X1 is not null || X2 is not null || Wheel is not null;
-
-    public CompiledMouseBinding? ForButton(PointerButton button)
-    {
-        return button switch
-        {
-            PointerButton.Left => Left,
-            PointerButton.Right => Right,
-            PointerButton.Middle => Middle,
-            PointerButton.X1 => X1,
-            PointerButton.X2 => X2,
-            _ => null,
-        };
-    }
-}
 
 /// <summary>An immutable, fully validated profile used by <see cref="KeymapRuntime"/>.</summary>
 public sealed class CompiledProfile
@@ -258,11 +217,7 @@ public sealed class CompiledProfile
 
     public string? Package { get; init; }
 
-    public string? Activity { get; init; }
-
     public string? Orientation { get; init; }
-
-    public int? SwitchKey { get; init; }
 
     public required IReadOnlyList<CompiledBinding> Bindings { get; init; }
 
@@ -273,16 +228,11 @@ public sealed class CompiledProfile
     public IReadOnlyDictionary<PointerButton, IReadOnlyList<CompiledBinding>> BindingsByMouse { get; init; } =
         new Dictionary<PointerButton, IReadOnlyList<CompiledBinding>>();
 
-    public required CompiledMouseConfig Mouse { get; init; }
-
-    /// <summary>
-    /// Camera/look settings: the FPS button's flat at/radius/lookMode, or a
-    /// <c>mouse.mouseLook</c> block.
-    /// </summary>
+    /// <summary>Camera/look settings taken from the <c>fps</c> button's flat at/radius/lookMode.</summary>
     public CompiledMouseLook? Look { get; init; }
 
     /// <summary>
-    /// The button that carries <see cref="Look"/> (null for <c>mouse.mouseLook</c>).
+    /// The button that carries <see cref="Look"/>.
     /// Its <see cref="CompiledAction.At"/> is the camera centre and the on-screen key cap.
     /// </summary>
     public CompiledBinding? LookOwner { get; init; }

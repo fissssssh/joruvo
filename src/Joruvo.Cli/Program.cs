@@ -411,8 +411,7 @@ internal static class Program
                     $"OK   {Path.GetFileName(file),-28} name=\"{profile.Name}\" " +
                     $"package={(profile.Package ?? "-")} priority={profile.Priority} " +
                     $"bindings={profile.BindingCount} " +
-                    $"mouseLook={(profile.LookPointer >= 0 ? profile.LookPointer.ToString() : "-")} " +
-                    $"switch={(profile.SwitchKey is { } switchKey ? KeymapNames.Describe(switchKey) : "-")}");
+                    $"look={(profile.LookPointer >= 0 ? profile.LookPointer.ToString() : "-")}");
             }
             else
             {

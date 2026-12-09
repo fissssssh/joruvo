@@ -47,11 +47,9 @@ public static class KeymapWriter
             Match = profile.Match,
             Priority = profile.Priority,
             Canvas = profile.Canvas,
-            SwitchKey = profile.SwitchKey,
             Description = profile.Description,
             RandomOffset = profile.RandomOffset,
             RandomOffsetPixels = profile.RandomOffsetPixels,
-            Mouse = profile.Mouse,
             Bindings = profile.Bindings ?? [],
         };
 
