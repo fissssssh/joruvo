@@ -3002,6 +3002,7 @@ public partial class KeymapEditLayer : UserControl
                 RadiusXBox.Text = RadiusYBox.Text = string.Empty;
                 JoystickRadiusBox.Text = string.Empty;
                 StrengthBox.Text = string.Empty;
+                StrengthJitterToggle.IsChecked = true;
                 BoostKeyBox.Text = string.Empty;
                 SetDirectionBoxes(null);
                 JoystickOptionsPanel.Visibility = Visibility.Collapsed;
@@ -3063,6 +3064,7 @@ public partial class KeymapEditLayer : UserControl
             {
                 JoystickRadiusBox.Text = Format(GetJoystickRadiusNormalized(model));
                 StrengthBox.Text = FormatNullable(model.Strength ?? 1.0);
+                StrengthJitterToggle.IsChecked = model.StrengthJitter != false;
                 BoostKeyBox.Text = model.BoostKey ?? string.Empty;
                 SetDirectionBoxes(model.Directions);
             }
@@ -3070,6 +3072,7 @@ public partial class KeymapEditLayer : UserControl
             {
                 JoystickRadiusBox.Text = string.Empty;
                 StrengthBox.Text = string.Empty;
+                StrengthJitterToggle.IsChecked = true;
                 BoostKeyBox.Text = string.Empty;
                 SetDirectionBoxes(null);
             }
@@ -3258,6 +3261,7 @@ public partial class KeymapEditLayer : UserControl
                 : null;
             var strength = ParseDouble(StrengthBox);
             model.Strength = strength is null ? null : Math.Clamp(strength.Value, 0.1, 2);
+            model.StrengthJitter = StrengthJitterToggle.IsChecked == true ? null : false;
             model.BoostKey = NullIfEmpty(BoostKeyBox.Text);
         }
         else
@@ -3268,6 +3272,7 @@ public partial class KeymapEditLayer : UserControl
             }
 
             model.Strength = null;
+            model.StrengthJitter = null;
             model.BoostKey = null;
         }
 
@@ -3468,6 +3473,7 @@ public partial class KeymapEditLayer : UserControl
         {
             model.Directions = null;
             model.Strength = null;
+            model.StrengthJitter = null;
             model.BoostKey = null;
             model.Smoothing = null;
         }
