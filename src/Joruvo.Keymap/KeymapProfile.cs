@@ -164,10 +164,17 @@ public sealed class KeymapBinding
     public string? BoostKey { get; set; }
 
     /// <summary>
-    /// Joystick movement smoothing time in milliseconds (0 = immediate). With <c>randomOffset</c>
-    /// enabled the transition time and its curved path vary slightly per direction change.
+    /// Joystick movement smoothing time in milliseconds (0 = automatic when <c>randomOffset</c> is
+    /// enabled, otherwise immediate). It scales how quickly the virtual finger reaches the target.
     /// </summary>
     public int? Smoothing { get; set; }
+
+    /// <summary>
+    /// Joystick radial jitter (default true). Every press reaches a slightly shorter distance, so a
+    /// full deflection is never bit-identical between presses. Disable it when the game maps the
+    /// stick distance to movement speed and a short push would turn a run into a walk.
+    /// </summary>
+    public bool? StrengthJitter { get; set; }
 
     /// <summary>Host cursor position (normalized) after leaving FPS mode; for tapToggle/fps.</summary>
     [JsonConverter(typeof(KeymapPointConverter))]

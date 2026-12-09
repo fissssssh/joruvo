@@ -539,6 +539,34 @@ public sealed class KeymapCompilerTests
     }
 
     [Fact]
+    public void Joystick_StrengthJitterDefaultsOnAndCanBeDisabled()
+    {
+        var on = KeymapTestKit.Compile("""
+        {
+          "version": 1,
+          "name": "joy",
+          "bindings": [
+            { "type": "joystick", "at": [0.5, 0.5], "radius": 0.2,
+              "directions": { "up": "W", "down": "S", "left": "A", "right": "D" } }
+          ]
+        }
+        """);
+        Assert.True(Assert.Single(on.Bindings).Action.StrengthJitter);
+
+        var off = KeymapTestKit.Compile("""
+        {
+          "version": 1,
+          "name": "joy",
+          "bindings": [
+            { "type": "joystick", "at": [0.5, 0.5], "radius": 0.2, "strengthJitter": false,
+              "directions": { "up": "W", "down": "S", "left": "A", "right": "D" } }
+          ]
+        }
+        """);
+        Assert.False(Assert.Single(off.Bindings).Action.StrengthJitter);
+    }
+
+    [Fact]
     public void Joystick_EllipticalRadiusIsRejected()
     {
         var result = KeymapTestKit.Load("""

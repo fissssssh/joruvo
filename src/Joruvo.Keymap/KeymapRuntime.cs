@@ -1296,40 +1296,21 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         return Math.Max(1, durationMs + _random.Next(-delta, delta + 1));
     }
 
-    /// <summary>Human joystick transition time variation (smoothing ±20%).</summary>
-    private int JitterSmoothing(int smoothingMs)
-    {
-        if (!HumanizeEnabled || smoothingMs <= 0)
-        {
-            return smoothingMs;
-        }
-
-        var delta = Math.Max(2, (int)Math.Round(smoothingMs * 0.20));
-        return Math.Max(1, smoothingMs + _random.Next(-delta, delta + 1));
-    }
+    /// <summary>Uniform random in [0, 1).</summary>
+    private double NextUnit() => _random.NextDouble();
 
     /// <summary>
-    /// Human thumb direction: pressure is never exactly at 0/45/90 degrees, so the joystick vector
-    /// is rotated by a small random angle and its length is scaled slightly (both derived from
-    /// <c>randomOffsetPixels</c>).
+    /// Symmetric triangular random in [-1, 1). Per-press thumb constants use it instead of a normal
+    /// sample: it is bounded, so one press can never land on an extreme outlier.
     /// </summary>
-    private (double X, double Y) JitterDirection(double x, double y)
+    private double NextSignedUnit() => _random.NextDouble() + _random.NextDouble() - 1;
+
+    /// <summary>Standard normal sample (Box–Muller); used by the slow contact drift.</summary>
+    private double NextNormal()
     {
-        if (!HumanizeEnabled)
-        {
-            return (x, y);
-        }
-
-        var maxDegrees = Math.Min(8.0, _randomOffsetPixels * 0.75);
-        var angle = (_random.NextDouble() * 2 - 1) * maxDegrees * Math.PI / 180;
-        var cos = Math.Cos(angle);
-        var sin = Math.Sin(angle);
-        var rotatedX = x * cos - y * sin;
-        var rotatedY = x * sin + y * cos;
-
-        var maxScale = Math.Min(0.08, _randomOffsetPixels * 0.005);
-        var scale = 1 + (_random.NextDouble() * 2 - 1) * maxScale;
-        return (rotatedX * scale, rotatedY * scale);
+        var u1 = 1.0 - _random.NextDouble();
+        var u2 = _random.NextDouble();
+        return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
     }
 
     /// <summary>
@@ -1358,52 +1339,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         controlX += -dy / length * bend;
         controlY += dx / length * bend;
         return ((int)Math.Round(controlX), (int)Math.Round(controlY));
-    }
-
-    /// <summary>
-    /// Control points for a thumb-like joystick transition: a gentle S curve with a larger bow near
-    /// the start and a smaller correction near the target. Straight thirds are used when
-    /// humanization is disabled.
-    /// </summary>
-    private (int C1X, int C1Y, int C2X, int C2Y) BuildJoystickPath(
-        int startX,
-        int startY,
-        int endX,
-        int endY)
-    {
-        var dx = endX - startX;
-        var dy = endY - startY;
-        var c1X = startX + dx / 3.0;
-        var c1Y = startY + dy / 3.0;
-        var c2X = startX + dx * 2.0 / 3.0;
-        var c2Y = startY + dy * 2.0 / 3.0;
-        if (!HumanizeEnabled)
-        {
-            return ((int)Math.Round(c1X), (int)Math.Round(c1Y), (int)Math.Round(c2X), (int)Math.Round(c2Y));
-        }
-
-        var length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 4)
-        {
-            return ((int)Math.Round(c1X), (int)Math.Round(c1Y), (int)Math.Round(c2X), (int)Math.Round(c2Y));
-        }
-
-        // A thumb arcs across the stick rather than along one perfectly straight line. Scale the
-        // bow with the configured random amplitude, but never let it dominate the direction.
-        var maxBend = Math.Min(Math.Max(3, _randomOffsetPixels * 4.0), length * 0.20);
-        var sign = _random.Next(2) == 0 ? -1 : 1;
-        var bend1 = sign * maxBend * (0.55 + _random.NextDouble() * 0.45);
-        var bend2 = -sign * maxBend * (0.15 + _random.NextDouble() * 0.25);
-        var t1 = 0.25 + _random.NextDouble() * 0.12;
-        var t2 = 0.65 + _random.NextDouble() * 0.12;
-        var perpX = -dy / length;
-        var perpY = dx / length;
-
-        c1X = startX + dx * t1 + perpX * bend1;
-        c1Y = startY + dy * t1 + perpY * bend1;
-        c2X = startX + dx * t2 + perpX * bend2;
-        c2Y = startY + dy * t2 + perpY * bend2;
-        return ((int)Math.Round(c1X), (int)Math.Round(c1Y), (int)Math.Round(c2X), (int)Math.Round(c2Y));
     }
 
     private (int X, int Y) ClampToFrame(int x, int y) => FrameKnown

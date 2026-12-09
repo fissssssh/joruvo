@@ -1240,6 +1240,7 @@ public static class KeymapCompiler
                         RadiusY = radius.Value,
                         Strength = strength,
                         SmoothingMs = smoothing,
+                        StrengthJitter = binding.StrengthJitter ?? true,
                         BoostKeys = boostKeys,
                         Hold = true,
                         Pointer = pointer,

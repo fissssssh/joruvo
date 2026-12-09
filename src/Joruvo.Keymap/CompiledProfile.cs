@@ -154,8 +154,14 @@ public sealed class CompiledAction
     /// <summary>Keyboard keys that double the Up movement distance while held (generic modifiers expand).</summary>
     public IReadOnlyList<int> BoostKeys { get; init; } = [];
 
-    /// <summary>Joystick target smoothing time in milliseconds (0 = immediate).</summary>
+    /// <summary>
+    /// Joystick target smoothing time in milliseconds. 0 means immediate for a deterministic profile
+    /// and an automatically derived (thumb-speed limited) settle time when humanization is on.
+    /// </summary>
     public int SmoothingMs { get; init; }
+
+    /// <summary>Joystick presses reach a slightly shorter distance (breaks the fixed radius).</summary>
+    public bool StrengthJitter { get; init; } = true;
 
     public IReadOnlyList<CompiledMacroStep> MacroSteps { get; init; } = [];
 }
