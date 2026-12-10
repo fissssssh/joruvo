@@ -18,7 +18,7 @@
 - **录制/回放**：`.joruvo` 原始视频流录制与离线回放，断线重连后自动轮转文件。
 - **部署**：自包含单文件发布、Inno Setup 安装包、诊断导出；adb / FFmpeg / scrcpy-server 可按需自动下载，默认国内镜像优先、失败回退官方源。
 - **启动**：同一 Windows 会话只允许一个 Joruvo 实例；重复启动会提示切换到已打开的窗口后退出，避免并发写设置或依赖目录。
-- **更新**：启动设备管理器时检查 GitHub Releases 的最新稳定版；发现更新后可直接下载安装包并校验 SHA-256，安全更新与强制更新版本会在界面上提示；设置页可关闭自动检查或手动检查。预先发布的先行版不参与检查。
+- **更新**：启动设备管理器时检查 GitHub Releases 的最新稳定版；发现更新后可直接下载安装包并校验 SHA-256，安全更新与强制更新版本会在界面上提示；设置页可关闭自动检查或手动检查。先行版不参与检查；正在运行的先行版会在对应稳定版发布后收到更新提示。
 
 ## 环境要求
 
@@ -252,8 +252,8 @@ powershell -File .\publish.ps1 -FrameworkDependent -Configuration Debug
 iscc installer\Joruvo.iss
 ```
 
-发布目录为 `dist\Joruvo`，zip 为 `dist\Joruvo-0.7.2-win-x64.zip`，安装包输出到
-`dist\installer\Joruvo-0.7.2-setup.exe`。详细说明见 [依赖与发布](docs/依赖与发布.md)。
+发布目录为 `dist\Joruvo`，zip 为 `dist\Joruvo-0.7.3-win-x64.zip`，安装包输出到
+`dist\installer\Joruvo-0.7.3-setup.exe`。详细说明见 [依赖与发布](docs/依赖与发布.md)。
 
 发布分稳定版与先行版两个通道：推送 `v<版本>` 标签触发稳定版，推送到 `dev` 触发先行版（预发布，`nightly-*` 标签）。两个工作流都会生成 zip 与安装包并上传到 GitHub Releases。
 

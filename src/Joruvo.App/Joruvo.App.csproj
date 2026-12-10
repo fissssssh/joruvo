@@ -9,10 +9,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Joruvo</AssemblyName>
     <RootNamespace>Joruvo.App</RootNamespace>
-    <Version>0.7.2</Version>
-    <AssemblyVersion>0.7.2.0</AssemblyVersion>
-    <FileVersion>0.7.2</FileVersion>
-    <InformationalVersion>0.7.2</InformationalVersion>
+    <Version>0.7.3</Version>
+    <AssemblyVersion>0.7.3.0</AssemblyVersion>
+    <FileVersion>0.7.3</FileVersion>
+    <InformationalVersion>0.7.3</InformationalVersion>
     <Product>Joruvo</Product>
     <ApplicationIcon>Assets\joruvo.ico</ApplicationIcon>
     <Company>Joruvo</Company>
