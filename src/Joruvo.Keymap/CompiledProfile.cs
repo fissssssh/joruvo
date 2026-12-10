@@ -7,9 +7,6 @@ public enum KeymapActionKind
 {
     Tap,
 
-    /// <summary>A tap with a long default duration; it releases by itself.</summary>
-    LongPress,
-
     /// <summary>A swipe from <see cref="CompiledAction.From"/> to <see cref="CompiledAction.To"/>.</summary>
     Swipe,
 

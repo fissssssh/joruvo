@@ -48,8 +48,7 @@
 
 | type | 主要字段 | 说明 |
 |---|---|---|
-| `tap` | `at`, `duration`, `hold`, `repeat`, `interval` | 点按；`hold` 松键才抬起，`repeat` 按住连点 |
-| `longPress` | `at`, `duration`（默认 650） | 长按，到时自动抬起 |
+| `tap` | `at`, `duration`, `hold`, `repeat`, `interval` | 点按；`duration` 调大即为长按，`hold` 松键才抬起，`repeat` 按住连点 |
 | `doubleTap` | `at`, `duration`, `interval` | 按下点一次，松键再点一次 |
 | `multiTap` | `at`, `count`（2–10）, `interval`, `duration` | 连续点按 `count` 次 |
 | `swipe` | `from`, `to`, `duration`, `steps`, `easing`, `hold`, `holdDuration` | 滑动；`holdDuration` 先按住再滑，`hold` 停在终点 |
@@ -59,9 +58,9 @@
 | `fire` | `at`, `pointer` | 视角模式下按住一个触摸点并同时占用视角 |
 | `tapToggle` | `at`, `cursorAt` | 先点一次，再切换视角模式；进入 FPS 时视角手指在第一次鼠标移动时按下 |
 | `wheel` | `dx`, `dy`, `at` | 发送滚动事件 |
-| `macro` | `steps[]` | 顺序宏，步骤可用 `tap` / `longPress` / `swipe` / `key` / `text` / `wheel` / `macro` 或 `{"wait": ms}` |
+| `macro` | `steps[]` | 顺序宏，步骤可用 `tap` / `swipe` / `key` / `text` / `wheel` / `macro` 或 `{"wait": ms}` |
 
-> 编辑器只提供前 12 种按钮类型。`key` / `text` 可作为手写绑定，或通过高级 JSON 片段创建。
+> 编辑器只提供前 11 种按钮类型。`key` / `text` 可作为手写绑定，或通过高级 JSON 片段创建。
 
 ## 按钮通用字段
 

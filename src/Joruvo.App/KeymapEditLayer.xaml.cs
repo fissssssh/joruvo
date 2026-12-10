@@ -181,6 +181,11 @@ public partial class KeymapEditLayer : UserControl
         _profile = CloneProfile(profile);
         _bindings.Clear();
         _bindings.AddRange(_profile.Bindings ?? []);
+        foreach (var binding in _bindings)
+        {
+            NormalizeRetiredType(binding);
+        }
+
         _profile.Bindings = _bindings;
         ResetTypeOptions();
         _selected = _bindings.FirstOrDefault();
@@ -2051,7 +2056,7 @@ public partial class KeymapEditLayer : UserControl
 
         var type = NormalizeEditorType(binding.Type);
         _markerRecordItem.Visibility = type == "joystick" ? Visibility.Collapsed : Visibility.Visible;
-        _markerHoldItem.Visibility = type is "tap" or "longpress" or "swipe"
+        _markerHoldItem.Visibility = type is "tap" or "swipe"
             ? Visibility.Visible
             : Visibility.Collapsed;
         _markerHoldItem.IsChecked = binding.Hold == true;
@@ -3248,7 +3253,7 @@ public partial class KeymapEditLayer : UserControl
             model.Box = null;
         }
 
-        model.Duration = type is "tap" or "longpress" or "doubletap" or "multitap" or "swipe" or "toggletap"
+        model.Duration = type is "tap" or "doubletap" or "multitap" or "swipe" or "toggletap"
             ? ParseInt(DurationBox)
             : null;
         model.Interval = type is "tap" or "doubletap" or "multitap" ? ParseInt(IntervalBox) : null;
@@ -3293,7 +3298,7 @@ public partial class KeymapEditLayer : UserControl
         var swipe = normalized == "swipe";
         var lookPad = normalized == "lookpad";
         var fps = normalized == "fps";
-        var hold = normalized is "tap" or "longpress" or "swipe";
+        var hold = normalized is "tap" or "swipe";
         var repeat = normalized == "tap";
 
         JoystickOptionsPanel.Visibility = joystick ? Visibility.Visible : Visibility.Collapsed;
@@ -3305,7 +3310,7 @@ public partial class KeymapEditLayer : UserControl
         // is editable like any other button.
         var position = !(joystick || swipe || normalized == "macro");
         PositionRow.Visibility = position ? Visibility.Visible : Visibility.Collapsed;
-        var box = normalized is "tap" or "longpress" or "doubletap" or "multitap" or
+        var box = normalized is "tap" or "doubletap" or "multitap" or
             "fire" or "toggletap" or "wheel";
         BoxRow.Visibility = box ? Visibility.Visible : Visibility.Collapsed;
         PositionSectionTitle.Visibility = position || box ? Visibility.Visible : Visibility.Collapsed;
@@ -3316,7 +3321,7 @@ public partial class KeymapEditLayer : UserControl
         ToRow.Visibility = swipe ? Visibility.Visible : Visibility.Collapsed;
         HoldDurationRow.Visibility = swipe ? Visibility.Visible : Visibility.Collapsed;
         RadiusRow.Visibility = lookPad || fps ? Visibility.Visible : Visibility.Collapsed;
-        DurationRow.Visibility = normalized is "tap" or "longpress" or "doubletap" or "multitap" or
+        DurationRow.Visibility = normalized is "tap" or "doubletap" or "multitap" or
             "swipe" or "toggletap"
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -3325,7 +3330,7 @@ public partial class KeymapEditLayer : UserControl
             : Visibility.Collapsed;
         CountRow.Visibility = normalized == "multitap" ? Visibility.Visible : Visibility.Collapsed;
         WheelAmountRow.Visibility = normalized == "wheel" ? Visibility.Visible : Visibility.Collapsed;
-        PointerRow.Visibility = normalized is "tap" or "longpress" or "doubletap" or "multitap" or
+        PointerRow.Visibility = normalized is "tap" or "doubletap" or "multitap" or
             "swipe" or "lookpad" or "fps" or "fire" or "toggletap"
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -3363,7 +3368,27 @@ public partial class KeymapEditLayer : UserControl
     private static string NormalizeEditorType(string? type)
     {
         var value = type?.Trim().ToLowerInvariant() ?? string.Empty;
-        return value == "taptoggle" ? "toggletap" : value;
+        return value switch
+        {
+            "taptoggle" => "toggletap",
+            "longpress" => "tap",
+            _ => value,
+        };
+    }
+
+    /// <summary>
+    /// Rewrites the retired longPress type to a tap so the editor and the saved file only use the
+    /// current types. The configured duration is kept (650 ms is the old implicit default).
+    /// </summary>
+    private static void NormalizeRetiredType(KeymapBinding binding)
+    {
+        if (!string.Equals(binding.Type?.Trim(), "longPress", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        binding.Type = "tap";
+        binding.Duration ??= 650;
     }
 
     private void RefreshFragment()
@@ -3490,7 +3515,7 @@ public partial class KeymapEditLayer : UserControl
 
         // Hold/repeat only make sense for the types that expose those controls; clear stale
         // values when switching to another type so the JSON stays clean.
-        if (type is not ("tap" or "longpress" or "swipe"))
+        if (type is not ("tap" or "swipe"))
         {
             model.Hold = null;
         }
@@ -3550,7 +3575,7 @@ public partial class KeymapEditLayer : UserControl
         }
 
         var normalized = NormalizeEditorType(_selected.Type);
-        if (normalized is not ("tap" or "longpress" or "swipe"))
+        if (normalized is not ("tap" or "swipe"))
         {
             SetStatus(TypeLabel(_selected.Type) + " 不支持“按住”");
             return;
@@ -3646,6 +3671,7 @@ public partial class KeymapEditLayer : UserControl
             return;
         }
 
+        NormalizeRetiredType(parsed);
         _bindings[index] = parsed;
         _profile.Bindings = _bindings;
         _selected = parsed;
@@ -4164,7 +4190,7 @@ public partial class KeymapEditLayer : UserControl
                 break;
         }
 
-        if (type is "tap" or "longpress" or "doubletap" or "multitap" or "fire" or "toggletap" or "lookpad")
+        if (type is "tap" or "doubletap" or "multitap" or "fire" or "toggletap" or "lookpad")
         {
             binding.At ??= [0.5, 0.5];
         }
@@ -4179,7 +4205,6 @@ public partial class KeymapEditLayer : UserControl
     private static List<TypeOption> CreateTypeOptions() =>
     [
         new("tap", "点击 tap"),
-        new("longPress", "长按 longPress"),
         new("doubleTap", "双击 doubleTap"),
         new("multiTap", "连点 multiTap"),
         new("swipe", "滑动 swipe"),
@@ -4195,7 +4220,6 @@ public partial class KeymapEditLayer : UserControl
     private static string TypeLabel(string? type) => NormalizeEditorType(type) switch
     {
         "tap" => "点击",
-        "longpress" => "长按",
         "doubletap" => "双击",
         "multitap" => "连点",
         "swipe" => "滑动",
@@ -4214,8 +4238,7 @@ public partial class KeymapEditLayer : UserControl
     /// <summary>Short explanation shown under the read-only type badge.</summary>
     private static string TypeHintFor(string? type) => NormalizeEditorType(type) switch
     {
-        "tap" => "单击：按下后等待“持续时间”再抬起；右键按钮可切换“按住/连发”。",
-        "longpress" => "长按：按下后等待“持续时间”（默认 650 ms）自动抬起。",
+        "tap" => "单击：按下后等待“持续时间”再抬起；调大持续时间即为长按；右键按钮可切换“按住/连发”。",
         "doubletap" => "双击：按下时完成一次点击，松开后再补一次点击。",
         "multitap" => "连点：按下后连续点击“连点次数”次（默认 2），间隔由下方设置。",
         "swipe" => "滑动：从起点滑到终点；“按下停留”大于 0 时先按住再滑。选中后拖动白色起点/终点手柄即可修改目标位置。",
@@ -4225,7 +4248,7 @@ public partial class KeymapEditLayer : UserControl
         "fps" => "FPS：进入/退出视角模式。at 是相机中心，也是按钮位置；radius 是视角范围（默认 recenter）。灵敏度/反转垂直视角只作用于该按钮；拖动键帽移动，拖动手柄缩放；cursorAt 是退出后宿主鼠标位置。",
         "toggletap" => "背包/地图：先点击，再切换 FPS；退出时光标落到 cursorAt。",
         "wheel" => "滚轮：在 at 位置按“滚动量”滚动；dx/dy 留空时取 0 / 1。",
-        "macro" => "宏：按顺序执行 JSON 步骤（tap/longPress/swipe/key/text/wheel/macro）。",
+        "macro" => "宏：按顺序执行 JSON 步骤（tap/swipe/key/text/wheel/macro）。",
         _ => string.Empty,
     };
 

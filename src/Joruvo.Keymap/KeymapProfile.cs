@@ -133,9 +133,9 @@ public sealed class KeymapBinding
     public bool? InvertY { get; set; }
 
     /// <summary>
-    /// Action type: tap, longPress, doubleTap, multiTap, swipe, joystick, fire, lookPad, fps,
-    /// tapToggle, wheel or macro. <c>key</c>/<c>text</c> remain accepted for macro steps and
-    /// mouse mappings.
+    /// Action type: tap, doubleTap, multiTap, swipe, joystick, fire, lookPad, fps, tapToggle,
+    /// wheel or macro. <c>key</c>/<c>text</c> remain accepted for macro steps and mouse mappings;
+    /// <c>longPress</c> is read as a tap with a long default duration.
     /// </summary>
     public string? Type { get; set; }
 

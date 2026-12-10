@@ -779,10 +779,12 @@ public static class KeymapCompiler
             switch (type)
             {
                 case "tap":
-                    return CompileTap(binding.At, duration, hold, pointer, path, type, binding.Repeat ?? false, binding.Interval ?? 100);
+                    return CompileTap(binding.At, duration, hold, pointer, path, binding.Repeat ?? false, binding.Interval ?? 100);
 
+                // Retired type: a tap with a long default duration. Kept as a read alias so existing
+                // profiles keep working; the editor rewrites it to tap on load.
                 case "longpress":
-                    return CompileTap(binding.At, duration, hold, pointer, path, type, false, 0);
+                    return CompileTap(binding.At, duration, hold, pointer, path, false, 0);
 
                 case "fps":
                     return CompileFps(binding, path, fpsLookCenter);
@@ -1150,7 +1152,6 @@ public static class KeymapCompiler
             bool hold,
             int? pointer,
             string path,
-            string type,
             bool repeat,
             int interval)
         {
@@ -1174,9 +1175,7 @@ public static class KeymapCompiler
 
             return new CompiledAction
             {
-                Kind = string.Equals(type, "longpress", StringComparison.OrdinalIgnoreCase)
-                    ? KeymapActionKind.LongPress
-                    : KeymapActionKind.Tap,
+                Kind = KeymapActionKind.Tap,
                 At = point,
                 DurationMs = clamped,
                 // repeat means "tap again while held"; holding the finger down would make the
@@ -1341,7 +1340,7 @@ public static class KeymapCompiler
 
                 if (type is "joystick" or "fps" or "toggletap" or "doubletap" or "fire" or "lookpad")
                 {
-                    Error(itemPath + ".type", $"macro 步骤不支持 {step.Type}；可用 tap/longPress/swipe/key/text/wheel/macro。");
+                    Error(itemPath + ".type", $"macro 步骤不支持 {step.Type}；可用 tap/swipe/key/text/wheel/macro。");
                     continue;
                 }
 
@@ -1529,8 +1528,8 @@ public static class KeymapCompiler
         }
 
         /// <summary>
-        /// Lower-cases a type name and normalizes the one spelling that differs from the JSON
-        /// canonical name (<c>tapToggle</c> is stored as <c>toggletap</c> internally).
+        /// Lower-cases a type name and normalizes <c>tapToggle</c> to the internal <c>toggletap</c>
+        /// spelling. The retired <c>longPress</c> name is kept as a read alias for existing profiles.
         /// </summary>
         private static string? NormalizeType(string? type)
         {

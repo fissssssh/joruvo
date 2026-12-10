@@ -46,12 +46,12 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Single help line at the bottom of the mirror (M6.10/M6.11). Only shortcuts that are actually
-    /// used day to day: help/log/settings/fullscreen, text input, toolbar, the keymap editor and Esc.
+    /// used day to day: help/log/settings/fullscreen, text input, toolbar and the keymap editor.
     /// Alt+H is the only remaining HUD shortcut; Alt+M/S, single-key H/M/S and Ctrl+Shift+O were
     /// removed, and "right-button look" is no longer part of the app-level input fallback.
     /// </summary>
     private const string ShortcutHint =
-        "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+T 工具栏 · Ctrl+Shift+V 发送文本 · Esc 返回";
+        "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+T 工具栏 · Ctrl+Shift+V 发送文本";
 
     private readonly AppOptions _options;
     private readonly AppSettings _settings;
@@ -576,7 +576,7 @@ public partial class MainWindow : Window
                 break;
             case MirrorConnectionPhase.WaitingForDevice:
                 DetachInput();
-                SetLoading("设备已断开", status.Message + "。保持窗口打开即可自动恢复，按 Esc 退出。");
+                SetLoading("设备已断开", status.Message + "。保持窗口打开即可自动恢复；按 Alt+F4 关闭窗口。");
                 ShowToast(status.Message, 4);
                 break;
             case MirrorConnectionPhase.Streaming:
@@ -954,12 +954,19 @@ public partial class MainWindow : Window
             return true;
         }
 
+        var alt = ((modifiers ?? Keyboard.Modifiers) & ModifierKeys.Alt) != 0;
+        if (key == Key.F4 && alt)
+        {
+            // Alt+F4 is the documented way to close the mirror window. Leave it to the system even
+            // while the keymap layer (or Raw Input) would otherwise consume the keyboard.
+            return true;
+        }
+
         if (control && shift && (key == Key.V || key == Key.T || key == Key.E))
         {
             return true;
         }
 
-        var alt = ((modifiers ?? Keyboard.Modifiers) & ModifierKeys.Alt) != 0;
         if (alt && (key == Key.H ||
                     key == Key.OemOpenBrackets || key == Key.OemCloseBrackets))
         {
@@ -1133,12 +1140,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        // The first look of a session is a good moment to remind the user how to stop it.
-        if (_isFullscreen)
+        // Entering the profile's FPS look is a good moment to name the way out. The profile decides
+        // whether the trigger toggles FPS or ends it on release; the mirror itself no longer owns a
+        // look source, so a right-button hint would be wrong.
+        if (!_isFullscreen || !_input.IsFpsMode)
         {
-            _hudNotice = "鼠标视角：松开右键停止";
-            _hudNoticeTimestamp = Stopwatch.GetTimestamp();
+            return;
         }
+
+        _hudNotice = _input.IsFpsHold
+            ? "FPS 视角：松开触发键退出"
+            : "FPS 视角：再按一次触发键退出";
+        _hudNoticeTimestamp = Stopwatch.GetTimestamp();
     }
 
     private static PointerButton? ToPointerButton(MouseButton button)
@@ -2717,11 +2730,9 @@ public partial class MainWindow : Window
                 {
                     ExitFullscreen();
                 }
-                else
-                {
-                    Close();
-                }
 
+                // Esc never closes the mirror window: it only dismisses the overlays above and
+                // leaves fullscreen. Close the window with Alt+F4 or the title bar instead.
                 e.Handled = true;
                 break;
             case Key.F1:

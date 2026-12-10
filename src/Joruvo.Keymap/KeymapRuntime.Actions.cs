@@ -1432,7 +1432,6 @@ public sealed partial class KeymapRuntime
                     return;
 
                 case KeymapActionKind.Tap:
-                case KeymapActionKind.LongPress:
                 case KeymapActionKind.Swipe:
                 {
                     var run = Owner.CreateRun(action);

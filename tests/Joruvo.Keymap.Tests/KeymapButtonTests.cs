@@ -565,6 +565,7 @@ public sealed class KeymapButtonTests
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
         Assert.True(runtime.IsLooking);
         Assert.True(runtime.IsFpsMode);
+        Assert.False(runtime.IsFpsHoldMode);
         Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
 
         Assert.True(runtime.AddLookDelta(10, 0));
@@ -581,6 +582,22 @@ public sealed class KeymapButtonTests
         Assert.False(runtime.IsFpsMode);
         Assert.Contains(sink.Events, e => e.StartsWith("touch Up 0 ", StringComparison.Ordinal));
         Assert.Equal(new KeymapPoint(0.8, 0.2), cursor);
+    }
+
+    [Fact]
+    public void Fps_HoldReportsHoldModeUntilTheTriggerIsReleased()
+    {
+        var (runtime, _, _) = Create(
+            """[{ "key": "F9", "type": "fps", "mode": "hold" }]""");
+
+        var key = KeymapTestKit.Vk("F9");
+        Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
+        Assert.True(runtime.IsFpsMode);
+        Assert.True(runtime.IsFpsHoldMode);
+
+        runtime.KeyUp(key, KeymapModifiers.None);
+        Assert.False(runtime.IsFpsMode);
+        Assert.False(runtime.IsFpsHoldMode);
     }
 
     [Fact]

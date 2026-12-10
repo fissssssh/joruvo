@@ -111,6 +111,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
     private bool _lookNotified;
     private bool _fpsMode;
+    private bool _fpsHoldMode;
     private KeymapPoint? _pendingCursor;
     private bool _randomOffsetEnabled;
     private int _randomOffsetPixels;
@@ -144,6 +145,12 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
     /// <summary>True while the persistent FPS look mode is engaged.</summary>
     public bool IsFpsMode => _fpsMode;
+
+    /// <summary>
+    /// True while FPS mode was entered by a hold FPS binding, so the profile ends it when the
+    /// trigger is released; a toggle FPS keeps it until the trigger is pressed again.
+    /// </summary>
+    public bool IsFpsHoldMode => _fpsMode && _fpsHoldMode;
 
     public int ActivePointers => _pool.ActiveCount;
 
@@ -207,6 +214,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         ConfigureLook();
         ConfigurePadLook();
         _fpsMode = false;
+        _fpsHoldMode = false;
         _pendingCursor = null;
         _randomOffsetEnabled = profile?.RandomOffset ?? false;
         _randomOffsetPixels = Math.Clamp(profile?.RandomOffsetPixels ?? 0, 0, 32);
@@ -546,6 +554,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         _fpsMode = false;
+        _fpsHoldMode = false;
         _pendingCursor = null;
         _pool.ReleaseAll();
         NotifyLookState();
@@ -668,7 +677,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             case KeymapActionKind.Fps:
                 if (action.FpsHold)
                 {
-                    if (EnterFps())
+                    if (EnterFps(hold: true))
                     {
                         pressed.FpsHold = true;
                     }
@@ -718,7 +727,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
                 break;
 
             case KeymapActionKind.Tap:
-            case KeymapActionKind.LongPress:
             case KeymapActionKind.Swipe:
             case KeymapActionKind.TapToggle:
             case KeymapActionKind.DoubleTap:
@@ -754,7 +762,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     {
         return action.Kind switch
         {
-            KeymapActionKind.Tap or KeymapActionKind.LongPress => new TapAction(this, action),
+            KeymapActionKind.Tap => new TapAction(this, action),
             KeymapActionKind.Swipe => new SwipeAction(this, action),
             KeymapActionKind.TapToggle => new TapToggleAction(this, action),
             KeymapActionKind.DoubleTap => new DoubleTapAction(this, action),
@@ -1006,7 +1014,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
     }
 
-    private bool EnterFps(bool deferLookPress = false)
+    private bool EnterFps(bool deferLookPress = false, bool hold = false)
     {
         if (_fpsMode)
         {
@@ -1015,6 +1023,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         _fpsMode = true;
+        _fpsHoldMode = hold;
         _pendingCursor = null;
         if (deferLookPress && FrameKnown && !_look.IsActive)
         {
@@ -1028,6 +1037,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         if (!AcquireLook("fps"))
         {
             _fpsMode = false;
+            _fpsHoldMode = false;
             return false;
         }
 
@@ -1043,6 +1053,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         _fpsMode = false;
+        _fpsHoldMode = false;
         ReleaseHeldKind(KeymapActionKind.Fire);
         // lookPad is FPS-only like fire; leaving FPS must not leave its second finger down.
         ReleaseHeldKind(KeymapActionKind.LookPad);

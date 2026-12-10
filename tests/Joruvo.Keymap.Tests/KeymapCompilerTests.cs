@@ -599,6 +599,28 @@ public sealed class KeymapCompilerTests
         Assert.False(action.Hold);
     }
 
+    [Fact]
+    public void RetiredLongPress_CompilesAsTapWithItsDefaultDuration()
+    {
+        var profile = KeymapTestKit.CompileBindings(
+            """[{ "key": "C", "type": "longPress", "at": [0.5, 0.5] }]""");
+
+        var action = Assert.Single(profile.Bindings).Action;
+        Assert.Equal(KeymapActionKind.Tap, action.Kind);
+        Assert.Equal(650, action.DurationMs);
+    }
+
+    [Fact]
+    public void RetiredLongPress_KeepsAnExplicitDuration()
+    {
+        var profile = KeymapTestKit.CompileBindings(
+            """[{ "key": "C", "type": "longPress", "at": [0.5, 0.5], "duration": 900 }]""");
+
+        var action = Assert.Single(profile.Bindings).Action;
+        Assert.Equal(KeymapActionKind.Tap, action.Kind);
+        Assert.Equal(900, action.DurationMs);
+    }
+
     [Theory]
     [InlineData("steer")]
     [InlineData("latch")]

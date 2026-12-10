@@ -261,8 +261,7 @@
                                TextWrapping="Wrap"
                                Margin="0,3,0,9" />
                     <WrapPanel>
-                        <Button Content="点击" Tag="tap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="单击：最常用的触摸点" />
-                        <Button Content="长按" Tag="longPress" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="按住指定时间后抬起" />
+                        <Button Content="点击" Tag="tap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="单击：最常用的触摸点；调大持续时间即为长按" />
                         <Button Content="双击" Tag="doubleTap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="双击屏幕位置" />
                         <Button Content="连点" Tag="multiTap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="连续点击多次" />
                         <Button Content="滑动" Tag="swipe" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="从起点滑到终点" />
