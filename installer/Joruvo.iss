@@ -6,7 +6,7 @@
 
 #define AppName "Joruvo"
 #ifndef AppVersion
-  #define AppVersion "0.7.3"
+  #define AppVersion "0.7.4"
 #endif
 #define AppPublisher "Joruvo"
 #define AppExeName "Joruvo.exe"
