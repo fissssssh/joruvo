@@ -1,10 +1,10 @@
 name: CI
 
-# Build and test on pushes to the shared branches and on every pull request.
+# Build and test on pushes to main and on every pull request.
 # `main` uses the "Build and test" job as a required status check.
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
