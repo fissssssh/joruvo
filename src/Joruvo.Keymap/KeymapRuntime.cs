@@ -76,8 +76,8 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     /// <summary>
     /// A movement gap at least this long is treated as a new look gesture. Android cancels an
     /// injected touch when the phone screen is touched physically, so the camera finger is lifted
-    /// and pressed again at its current position before the new movement is applied. Only the
-    /// FPS camera finger is re-pressed: a lookPad finger holds a game button and stays
+    /// and pressed again at the camera centre before the new movement is applied. Only the
+    /// FPS camera finger is re-pressed: a lookPad finger holds an on-screen button and stays
     /// down until its key is released.
     /// </summary>
     public const int LookRebaseIdleMs = 200;
@@ -414,10 +414,12 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         // Touching the phone screen physically cancels the injected touch stream on Android. The
         // server still holds the old pointer down, so a later MOVE alone is ignored until the
         // camera finger lifts and presses again. Do that when continuous mouse input resumes after
-        // a pause, which is exactly the pattern after reaching for the phone screen.
+        // a pause, which is exactly the pattern after reaching for the phone screen. The fresh
+        // press goes to the camera centre rather than the drag end, so it cannot land on an
+        // on-screen control that happens to sit under the stopped finger.
         //
-        // Only the finger that consumes this movement may be re-pressed. A lookPad finger holds a
-        // game button: lifting it ends that hold, and the next press would land where the drag
+        // Only the finger that consumes this movement may be re-pressed. A lookPad finger holds an
+        // on-screen button: lifting it ends that hold, and the next press would land where the drag
         // stopped instead of on the anchor. Its contract is to lift on key release only, so it
         // never rebases. While a lookPad consumes the movement the FPS camera finger is idle too;
         // re-pressing it would add a stray touch for no benefit.

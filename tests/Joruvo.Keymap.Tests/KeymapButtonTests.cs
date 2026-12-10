@@ -1092,7 +1092,7 @@ public sealed class KeymapButtonTests
     }
 
     [Fact]
-    public void FpsCamera_RebasesAfterLookPadRelease()
+    public void FpsCamera_RebasesAtTheCentreAfterLookPadRelease()
     {
         var (runtime, sink, clock) = Create(
             """
@@ -1103,18 +1103,24 @@ public sealed class KeymapButtonTests
             """);
 
         ToggleFps(runtime);
+        // Put the camera finger off-centre first; the rebase must not press again there.
+        Assert.True(runtime.AddLookDelta(100, 0));
         var key = KeymapTestKit.Vk("X");
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
         Assert.True(runtime.KeyUp(key, KeymapModifiers.None));
 
-        // Once the pad is gone the FPS camera finger still recovers from an idle gap.
+        // Once the pad is gone the FPS camera finger still recovers from an idle gap. It is lifted
+        // where the drag stopped and pressed again at the camera centre, so the fresh touch-down
+        // cannot land on an on-screen control that sits under the stopped finger.
         clock.Advance(KeymapRuntime.LookRebaseIdleMs);
         Assert.True(runtime.AddLookDelta(10, 0));
 
         Assert.Equal(3, sink.Touches("Down").Length); // camera, lookPad, re-pressed camera.
         Assert.Equal(2, sink.Touches("Up").Length);   // lookPad release, camera rebase.
+        Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 600,250", StringComparison.Ordinal));
         Assert.Contains(sink.Touches("Down"), e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
-        Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 500,250", StringComparison.Ordinal));
+        // The movement continues from the centre, so the injected delta (camera rotation) is unchanged.
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 510,250", StringComparison.Ordinal));
 
         ToggleFps(runtime);
         Assert.False(runtime.IsLooking);
@@ -1214,15 +1220,18 @@ public sealed class KeymapButtonTests
         Assert.Equal(2, sink.Touches("Move").Length);
 
         // Touching the phone screen physically makes Android cancel the injected gesture. The
-        // next movement after a pause must lift and re-press the camera at its current point.
+        // next movement after a pause must lift the camera and press it again at the camera
+        // centre, never where the drag stopped: an on-screen control under that point would fire
+        // on the fresh DOWN. The movement continues from the centre, so the injected delta is
+        // unchanged.
         clock.Advance(KeymapRuntime.LookRebaseIdleMs);
         Assert.True(runtime.AddLookDelta(10, 0));
 
         var downs = sink.Touches("Down");
         Assert.Equal(2, downs.Length);
-        Assert.Contains("touch Down 0 520,250", downs[1]);
+        Assert.Contains("touch Down 0 500,250", downs[1]);
         Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 520,250", StringComparison.Ordinal));
-        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 530,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 510,250", StringComparison.Ordinal));
 
         Assert.True(runtime.KeyUp(KeymapTestKit.Vk("F8"), KeymapModifiers.None));
         runtime.ReleaseAll();
