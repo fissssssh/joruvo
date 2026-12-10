@@ -252,8 +252,8 @@ powershell -File .\publish.ps1 -FrameworkDependent -Configuration Debug
 iscc installer\Joruvo.iss
 ```
 
-发布目录为 `dist\Joruvo`，zip 为 `dist\Joruvo-0.7.3-win-x64.zip`，安装包输出到
-`dist\installer\Joruvo-0.7.3-setup.exe`。详细说明见 [依赖与发布](docs/依赖与发布.md)。
+发布目录为 `dist\Joruvo`，zip 为 `dist\Joruvo-0.7.4-win-x64.zip`，安装包输出到
+`dist\installer\Joruvo-0.7.4-setup.exe`。详细说明见 [依赖与发布](docs/依赖与发布.md)。
 
 发布分稳定版与先行版两个通道：推送 `v<版本>` 标签触发稳定版，`Nightly` 工作流每天定时（也可手动）从 `main` 构建先行版（预发布，`nightly-*` 标签），没有新的构建相关改动时跳过。两个工作流都会生成 zip 与安装包并上传到 GitHub Releases。
 
