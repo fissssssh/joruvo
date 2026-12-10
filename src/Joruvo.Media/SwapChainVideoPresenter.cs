@@ -20,7 +20,7 @@ using DxgiAlphaMode = Vortice.DXGI.AlphaMode;
 namespace Joruvo.Media;
 
 /// <summary>
-/// Game/fullscreen presenter: a flip-model DXGI swap chain bound to the child HWND created by the
+/// Fullscreen presenter: a flip-model DXGI swap chain bound to the child HWND created by the
 /// WPF <c>HwndHost</c>, with <c>MaximumFrameLatency = 1</c> and the frame-latency waitable object.
 /// Unlike <see cref="D3DImageVideoPresenter"/> it is not tied to WPF's composition pass, so it avoids
 /// the extra copy and the compositor tick. The HUD is drawn into the same back buffer with

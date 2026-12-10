@@ -1072,8 +1072,8 @@ public sealed class KeymapButtonTests
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
         Assert.True(runtime.AddLookDelta(10, 0));
 
-        // The lookPad finger holds a game button. Pausing the mouse and moving again must not lift
-        // it: the UP would end the in-game hold, and the new DOWN would land where the drag stopped
+        // The lookPad finger holds an on-screen button. Pausing the mouse and moving again must not
+        // lift it: the UP would end the hold, and the new DOWN would land where the drag stopped
         // instead of on the anchor.
         clock.Advance(KeymapRuntime.LookRebaseIdleMs);
         Assert.True(runtime.AddLookDelta(10, 0));

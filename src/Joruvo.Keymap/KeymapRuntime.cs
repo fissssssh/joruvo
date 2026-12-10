@@ -447,7 +447,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (_fpsMode)
         {
-            // A tapToggle enters FPS right after tapping a game screen (map/backpack). The screen
+            // A tapToggle enters FPS right after a tap that opens a screen (map/backpack). The screen
             // transition can swallow a touch DOWN sent at that moment, which then loses every MOVE
             // until the virtual finger reaches the recenter boundary. Press the camera on the
             // first movement instead: by then the screen is normally ready for camera input.
@@ -929,9 +929,10 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         _padLook.Options.RadiusX = 0.08;
         _padLook.Options.RadiusY = 0.08;
         // lookPad is a "hold to glance" control: lifting the finger when the virtual stick hits the
-        // radius makes some games cancel the hold (PUBG small eye). Clamp instead, so the finger
-        // stays down until the trigger key is released. It also never needs the tap-guard MOVE:
-        // a release-time synthetic drag could leave the configured radius (up to the screen edge).
+        // radius makes some targets cancel the hold (the small-eye control). Clamp instead, so the
+        // finger stays down until the trigger key is released. It also never needs the tap-guard
+        // MOVE: a release-time synthetic drag could leave the configured radius (up to the screen
+        // edge).
         _padLook.Options.Mode = MouseLookMode.Clamp;
         _padLook.Options.GuardTap = false;
         _padLook.SetScreen(new PixelSize(_frameWidth, _frameHeight));
@@ -1029,7 +1030,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         _pendingCursor = null;
         if (deferLookPress && FrameKnown && !_look.IsActive)
         {
-            // tapToggle just tapped a game screen. Pressing the camera finger now can be swallowed
+            // tapToggle just tapped a screen control. Pressing the camera finger now can be swallowed
             // by the screen transition; AddLookDelta presses it on the first real mouse movement.
             NotifyLookState();
             StateChanged?.Invoke();

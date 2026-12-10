@@ -413,7 +413,7 @@ public sealed class MouseLookController
     /// <summary>
     /// Android interprets a DOWN followed by an UP without movement as a click. A recenter can
     /// leave the virtual finger freshly pressed at the center, so emit a small drag in the last
-    /// movement direction before lifting to cancel an unintended tap on the game/window below.
+    /// movement direction before lifting to cancel an unintended tap on the app below.
     /// </summary>
     private void GuardTapLocked()
     {

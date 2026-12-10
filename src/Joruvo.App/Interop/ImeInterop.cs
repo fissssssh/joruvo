@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Joruvo.App.Interop;
 
 /// <summary>
-/// Per-window IME control for the mirror window. Game key mapping must receive raw WM_KEYDOWN
+/// Per-window IME control for the mirror window. Key mapping must receive raw WM_KEYDOWN
 /// events even when the user has a Chinese/Japanese/Korean IME selected: an IME context on the
 /// mirror HWND would turn letter keys into composition text first, so WPF only reported
 /// <see cref="System.Windows.Input.Key.ImeProcessed"/> (or nothing at all) and the keymap never

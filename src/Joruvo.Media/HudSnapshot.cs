@@ -10,7 +10,7 @@ public enum HudMetricTone
     Danger,
 }
 
-/// <summary>One labelled telemetry value in the game HUD (for example "FPS" / "59.8").</summary>
+/// <summary>One labelled telemetry value in the mirror HUD (for example "FPS" / "59.8").</summary>
 public sealed record HudMetric(string Label, string Value, HudMetricTone Tone = HudMetricTone.Neutral);
 
 /// <summary>

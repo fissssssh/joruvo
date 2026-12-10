@@ -665,7 +665,7 @@ public sealed partial class KeymapRuntime
 
         public override bool Start(long now)
         {
-            // lookPad is a game look control like fire: it only acts inside FPS mode.
+            // lookPad is an on-screen look control like fire: it only acts inside FPS mode.
             if (!Owner.IsFpsMode || Owner._padLook.IsActive)
             {
                 return false;

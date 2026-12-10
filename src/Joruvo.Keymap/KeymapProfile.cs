@@ -108,8 +108,8 @@ public sealed class KeymapBinding
 
     /// <summary>
     /// Joystick radial jitter (default true). Every press reaches a slightly shorter distance, so a
-    /// full deflection is never bit-identical between presses. Disable it when the game maps the
-    /// stick distance to movement speed and a short push would turn a run into a walk.
+    /// full deflection is never bit-identical between presses. Disable it when the target app maps
+    /// the stick distance to movement speed and a short push would turn a run into a walk.
     /// </summary>
     public bool? StrengthJitter { get; set; }
 

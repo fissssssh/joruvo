@@ -5,7 +5,7 @@ namespace Joruvo.Media;
 /// <summary>
 /// Converts software-decoded frames (YUV420P/NV12/...) to BGRA with sws_scale and uploads them into
 /// the presenter's BGRA texture. Both presenters share this path so a software-decoded session looks
-/// identical in window mode and game/fullscreen mode.
+/// identical in window mode and fullscreen mode.
 /// </summary>
 internal sealed unsafe class SoftwareFrameUploader : IDisposable
 {
