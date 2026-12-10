@@ -1,14 +1,21 @@
 name: Nightly
 
-# Preview channel: the daily (or manual) run builds main as a prerelease of the next patch. The
-# version is <next version>-nightly.<UTC date>.<run>, the tag is nightly-<UTC date>-<run>-<attempt>,
-# and only the ten newest nightly releases are kept. Prereleases are invisible to
-# /releases/latest, so the stable update check never sees them.
+# Preview channel: builds main as a prerelease of the next patch on a daily schedule, or on demand.
+# A run is skipped unless main has build-relevant changes that are neither in the latest stable
+# release nor in the newest nightly, so an unchanged main does not keep publishing releases that
+# match the stable version. The version is <next version>-nightly.<UTC date>.<run>, the tag is
+# nightly-<UTC date>-<run>-<attempt>, and only the ten newest nightly releases are kept.
+# Prereleases are invisible to /releases/latest, so the stable update check never sees them.
 on:
   schedule:
-    # 10:00 UTC (18:00 Asia/Shanghai), after the working day.
-    - cron: '0 10 * * *'
+    # 10:17 UTC (18:17 Asia/Shanghai), after the working day and off the top of the hour.
+    - cron: '17 10 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: Build even when main has no changes since the latest nightly
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,12 +38,75 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Skip the build when main only differs in docs, CI or metadata: the last nightly (or the
+      # stable release) already packages the same application. A manual run can set `force`.
+      - name: Check for changes
+        id: changes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # Documentation, CI and metadata changes do not affect the packaged application.
+          $ignore = '^(\.github/|docs/|site/|AGENTS\.md$|README\.md$|CONTRIBUTING\.md$|LICENSE$|CLA\.md$|TRADEMARK\.md$|NOTICE$|\.gitignore$|\.gitattributes$)'
+
+          function Test-BuildChanges([string]$from) {
+              # core.quotepath=false keeps non-ASCII paths (docs use Chinese file names) unquoted so
+              # the ignore pattern can match them.
+              $paths = @(git -c core.quotepath=false diff --name-only $from HEAD)
+              if ($LASTEXITCODE -ne 0) {
+                  throw "比较 $from 与 HEAD 失败。"
+              }
+
+              return @($paths | Where-Object { $_ -notmatch $ignore }).Count -gt 0
+          }
+
+          $stable = git describe --tags --abbrev=0 --match 'v*' 2>$null
+          if ($LASTEXITCODE -ne 0 -or -not $stable) {
+              $stable = $null
+          }
+
+          $releases = gh release list --limit 50 --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) {
+              throw "读取先行版列表失败。"
+          }
+
+          $lastTag = ($releases | Where-Object { $_.tagName -like 'nightly-*' } | Select-Object -First 1).tagName
+          $last = $null
+          if ($lastTag) {
+              $last = (gh release view $lastTag --json targetCommitish | ConvertFrom-Json).targetCommitish
+              if ($LASTEXITCODE -ne 0 -or -not $last) {
+                  throw "读取先行版 $lastTag 的目标提交失败。"
+              }
+          }
+
+          # The stable release already carries these commits, and the last nightly already built
+          # them: a new nightly would only repeat one of those artifacts.
+          $sinceStable = if ($stable) { Test-BuildChanges $stable } else { $true }
+          $sinceNightly = $true
+          if ($last) {
+              if ($last -eq $env:GITHUB_SHA) {
+                  $sinceNightly = $false
+              }
+              elseif (git cat-file -e "$last^{commit}" 2>$null) {
+                  $sinceNightly = Test-BuildChanges $last
+              }
+          }
+
+          $changed = ($env:FORCE -eq 'true') -or ($sinceStable -and $sinceNightly)
+          "changed=$($changed.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          Write-Host "stable=$stable last=$last changed=$changed"
+
       - uses: actions/setup-dotnet@v6
+        if: steps.changes.outputs.changed == 'true'
         with:
           dotnet-version: 10.0.x
 
       - name: Resolve version
         id: version
+        if: steps.changes.outputs.changed == 'true'
         shell: pwsh
         run: |
           $project = Get-Content -LiteralPath src/Joruvo.App/Joruvo.App.csproj -Raw
@@ -70,10 +140,12 @@ jobs:
           "shortSha=$($env:GITHUB_SHA.Substring(0, 7))" >> $env:GITHUB_OUTPUT
 
       - name: Build portable folder and zip
+        if: steps.changes.outputs.changed == 'true'
         shell: pwsh
         run: .\publish.ps1 -Version "${{ steps.version.outputs.version }}"
 
       - name: Build installer
+        if: steps.changes.outputs.changed == 'true'
         shell: pwsh
         run: |
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
@@ -89,6 +161,7 @@ jobs:
           }
 
       - name: Publish prerelease
+        if: steps.changes.outputs.changed == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,6 +216,7 @@ jobs:
 
       # Keep the channel browsable: drop nightly releases (and their tags) beyond the newest ten.
       - name: Prune old nightlies
+        if: steps.changes.outputs.changed == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
