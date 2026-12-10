@@ -292,6 +292,11 @@ public partial class UpdateWindow : Window
             }
         }
 
+        // The bundled adb server keeps tools\adb\adb.exe open, which blocks Setup from replacing the
+        // program folder; stop it (and any adb shell clients) before starting the installer.
+        var app = Application.Current as App;
+        app?.StopBundledAdb();
+
         try
         {
             Process.Start(new ProcessStartInfo(_installerPath)
@@ -310,7 +315,7 @@ public partial class UpdateWindow : Window
             return;
         }
 
-        if (Application.Current is App app)
+        if (app is not null)
         {
             app.RequestQuit();
         }

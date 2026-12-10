@@ -118,11 +118,33 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        StopBundledAdb();
         Dependencies?.Dispose();
         _updateHttp?.Dispose();
         _singleInstance?.Dispose();
         _singleInstance = null;
         base.OnExit(e);
+    }
+
+    /// <summary>
+    /// Stops adb processes started from this program folder. The bundled adb server keeps
+    /// <c>adb.exe</c> open, so an update or uninstall cannot replace the folder until it exits; an
+    /// adb from an Android SDK or PATH elsewhere does not lock this folder and is left running.
+    /// </summary>
+    public void StopBundledAdb()
+    {
+        try
+        {
+            var stopped = AdbProcesses.KillFrom(AppContext.BaseDirectory);
+            if (stopped > 0)
+            {
+                WriteLog($"stopped {stopped} bundled adb process(es)");
+            }
+        }
+        catch (Exception ex)
+        {
+            WriteLog("stopping bundled adb failed: " + ex);
+        }
     }
 
     /// <summary>
