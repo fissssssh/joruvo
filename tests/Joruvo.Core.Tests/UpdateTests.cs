@@ -11,18 +11,26 @@ public sealed class UpdateTests
     private static readonly Uri Endpoint = new("https://example.test/latest");
 
     [Theory]
-    [InlineData("0.6.2", 0, 6, 2, 0)]
-    [InlineData("v0.6.2", 0, 6, 2, 0)]
-    [InlineData("V0.6.2", 0, 6, 2, 0)]
-    [InlineData("0.6", 0, 6, 0, 0)]
-    [InlineData("0.6.2.7", 0, 6, 2, 7)]
-    [InlineData("0.6.2-beta.1", 0, 6, 2, 0)]
-    [InlineData("0.6.2+abcdef", 0, 6, 2, 0)]
-    [InlineData("  v1.2.3  ", 1, 2, 3, 0)]
-    public void Version_ParsesCommonForms(string text, int major, int minor, int patch, int revision)
+    [InlineData("0.6.2", 0, 6, 2, 0, null)]
+    [InlineData("v0.6.2", 0, 6, 2, 0, null)]
+    [InlineData("V0.6.2", 0, 6, 2, 0, null)]
+    [InlineData("0.6", 0, 6, 0, 0, null)]
+    [InlineData("0.6.2.7", 0, 6, 2, 7, null)]
+    [InlineData("0.6.2-beta.1", 0, 6, 2, 0, "beta.1")]
+    [InlineData("0.7.2-nightly.20261210.6", 0, 7, 2, 0, "nightly.20261210.6")]
+    [InlineData("0.7.2-nightly.20261210.6+9e9c994", 0, 7, 2, 0, "nightly.20261210.6")]
+    [InlineData("0.6.2+abcdef", 0, 6, 2, 0, null)]
+    [InlineData("  v1.2.3  ", 1, 2, 3, 0, null)]
+    public void Version_ParsesCommonForms(
+        string text,
+        int major,
+        int minor,
+        int patch,
+        int revision,
+        string? preRelease)
     {
         Assert.True(JoruvoVersion.TryParse(text, out var version));
-        Assert.Equal(new JoruvoVersion(major, minor, patch, revision), version);
+        Assert.Equal(new JoruvoVersion(major, minor, patch, revision, preRelease), version);
     }
 
     [Theory]
@@ -44,6 +52,18 @@ public sealed class UpdateTests
         Assert.True(JoruvoVersion.Parse("0.7.0") > JoruvoVersion.Parse("0.6.99"));
         Assert.True(JoruvoVersion.Parse("0.6.2.1") > JoruvoVersion.Parse("0.6.2"));
         Assert.True(JoruvoVersion.Parse("v0.6.2") <= JoruvoVersion.Parse("0.6.2.0"));
+    }
+
+    [Fact]
+    public void Version_SortsPreReleaseBelowStable()
+    {
+        var nightly = JoruvoVersion.Parse("0.7.2-nightly.20261210.6");
+
+        Assert.True(nightly < JoruvoVersion.Parse("0.7.2"));
+        Assert.True(nightly > JoruvoVersion.Parse("0.7.1"));
+        Assert.True(nightly > JoruvoVersion.Parse("0.7.2-nightly.20261210.5"));
+        Assert.True(nightly < JoruvoVersion.Parse("0.7.2-nightly.20261210.10"));
+        Assert.Equal("0.7.2-nightly.20261210.6", nightly.ToString());
     }
 
     [Fact]
@@ -113,6 +133,29 @@ public sealed class UpdateTests
         Assert.Equal(
             UpdateCheckStatus.UpToDate,
             (await CheckAsync(ReleaseJson("v0.6.1"))).Status);
+    }
+
+    [Fact]
+    public async Task Checker_OffersStableReleaseToNightlyPreview()
+    {
+        var result = await CheckAsync(
+            ReleaseJson("v0.7.2"),
+            current: "0.7.2-nightly.20261210.6");
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal(JoruvoVersion.Parse("0.7.2"), result.Release!.Version);
+        Assert.Equal("0.7.2-nightly.20261210.6", result.CurrentVersion.ToString());
+    }
+
+    [Fact]
+    public async Task Checker_ReportsUpToDateForStableBelowNightlyBase()
+    {
+        var result = await CheckAsync(
+            ReleaseJson("v0.7.1"),
+            current: "0.7.2-nightly.20261210.6");
+
+        Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
+        Assert.Null(result.Release);
     }
 
     [Fact]
