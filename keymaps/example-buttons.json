@@ -4,7 +4,6 @@
   "match": { "package": "com.example.app" },
   "priority": 9,
   "canvas": { "mode": "normalized", "orientation": "landscape" },
-  "switchKey": "F12",
   "description": "按钮模型示例：圆形摇杆、相对视角、点按并切换视角、组合按住、按住、双击、拖动视角、多击、停留后滑动。坐标按 16:9 画面估算，请按实际界面微调。",
   "randomOffset": true,
   "randomOffsetPixels": 4,

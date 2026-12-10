@@ -5,7 +5,7 @@
 修改用户目录中的文件会通过 `FileSystemWatcher` 热加载；解析失败时保留上一次成功版本，
 并在日志中给出文件路径与行号。
 
-- `example.json`：基础示例（鼠标映射、点按、按住、连点、滑动、宏、`when` 条件）。
+- `example.json`：基础示例（相对视角、点按、按住、连点、滑动、宏、`when` 条件）。
 - `example-buttons.json`：按钮模型示例（圆形摇杆、相对视角、拖动视角、组合按住、多击、滑动停留）。
 
 完整字段、动作语义与编辑器说明见 [docs/键位映射.md](../docs/键位映射.md)。
@@ -19,7 +19,6 @@
   "match": { "package": "com.example.app" },
   "priority": 10,
   "canvas": { "mode": "normalized", "orientation": "landscape" },
-  "switchKey": "F12",
   "bindings": [
     {
       "key": "F8",
@@ -49,8 +48,7 @@
 
 | type | 主要字段 | 说明 |
 |---|---|---|
-| `tap` | `at`, `duration`, `hold`, `repeat`, `interval` | 点按；`hold` 松键才抬起，`repeat` 按住连点 |
-| `longPress` | `at`, `duration`（默认 650） | 长按，到时自动抬起 |
+| `tap` | `at`, `duration`, `hold`, `repeat`, `interval` | 点按；`duration` 调大即为长按，`hold` 松键才抬起，`repeat` 按住连点 |
 | `doubleTap` | `at`, `duration`, `interval` | 按下点一次，松键再点一次 |
 | `multiTap` | `at`, `count`（2–10）, `interval`, `duration` | 连续点按 `count` 次 |
 | `swipe` | `from`, `to`, `duration`, `steps`, `easing`, `hold`, `holdDuration` | 滑动；`holdDuration` 先按住再滑，`hold` 停在终点 |
@@ -60,9 +58,9 @@
 | `fire` | `at`, `pointer` | 视角模式下按住一个触摸点并同时占用视角 |
 | `tapToggle` | `at`, `cursorAt` | 先点一次，再切换视角模式；进入 FPS 时视角手指在第一次鼠标移动时按下 |
 | `wheel` | `dx`, `dy`, `at` | 发送滚动事件 |
-| `macro` | `steps[]` | 顺序宏，步骤可用 `tap` / `longPress` / `swipe` / `key` / `text` / `wheel` / `macro` 或 `{"wait": ms}` |
+| `macro` | `steps[]` | 顺序宏，步骤可用 `tap` / `swipe` / `key` / `text` / `wheel` / `macro` 或 `{"wait": ms}` |
 
-> 编辑器只提供前 12 种按钮类型。`key` / `text` 可作为手写绑定，或通过高级 JSON 片段创建。
+> 编辑器只提供前 11 种按钮类型。`key` / `text` 可作为手写绑定，或通过高级 JSON 片段创建。
 
 ## 按钮通用字段
 
@@ -94,24 +92,7 @@
 
 - 普通按钮：字符串表示额外触发键，数字会报错。
 - `type: "key"`：`keycode` 是 Android 键码（`"HOME"`、`"BACK"` 或 0–1000），`key` 仍是触发键。
-- 宏步骤的 `type: "key"` 必须用 `keycode`；`mouse.*` 的 `type: "key"` 可用 `key` 或 `keycode` 表示 Android 键码。
-
-## 鼠标映射
-
-```json
-{
-  "mouse": {
-    "left": { "type": "tap", "at": [0.88, 0.72], "duration": 40, "hold": true },
-    "wheel": { "type": "wheel", "dy": -1.0 }
-  }
-}
-```
-
-- `left` / `right` / `middle` / `x1` / `x2` / `wheel`；`type` 为 `tap` / `longPress` / `key` /
-  `text` / `mouseLook` / `none`（`wheel` 键只接受 `wheel`）。
-- 按钮使用 `MouseLeft` 等触发键时优先于 `mouse` 节点。
-- `mouse.right = { "type": "mouseLook", ... }` 是另一种视角来源，不能与 `fps` 按钮同时配置；
-  `mouseLook` 不会开启视角模式，因此只配置它时 `fire` 不生效。
+- 宏步骤的 `type: "key"` 必须用 `keycode`。
 
 ## 视角与摇杆
 
@@ -143,6 +124,7 @@
 
 根节点 `randomOffset`（默认 `true`）与 `randomOffsetPixels`（默认 `4`，0–32）控制触摸落点、抬指、
 点击时长，以及摇杆方向/距离/过渡曲线和滑动路径的随机幅度。设为 `false` / `0` 可得到完全确定的路径。
+编辑器顶部的“拟人随机”开关等价于 `randomOffset`；随机幅度只在配置文件中设置。
 `fps` / `lookPad` / `wheel` / `key` / `text` 不产生点击落点，不适用。
 
 ## 配置与校验
@@ -152,13 +134,13 @@
 joruvo keymap keymaps
 
 # 程序内：F3 → 键位映射 → “键位配置文件”手动选择 JSON；保存后立即加载
-# F12（配置内 switchKey）开关整个键位层；工具栏“切换键位”循环切换配置
+# 工具栏“切换键位”循环切换配置
 # --keymap-auto 是可选的按包名自动切换，手动选择优先
 ```
 
-未启用、未选择配置或用 `switchKey` 关闭键位层时进入直控：左键触摸/拖动、滚轮、右键 BACK、中键 HOME、X1 多任务、X2 通知栏与键盘输入。键位层激活时只保留左键与滚轮作为触摸回退；右键、中键、侧键与键盘请写进 profile。
+未启用或未选择配置时进入直控：左键触摸/拖动、滚轮、右键 BACK、中键 HOME、X1 多任务、X2 通知栏与键盘输入。键位层激活时只保留左键与滚轮作为触摸回退；右键、中键、侧键与键盘请写进 profile。
 
 ## 编辑器
 
 投屏窗口按 `Ctrl+Shift+E` 打开可视化编辑器：以实时画面为背景拖动按钮、缩放手柄、编辑属性与高级
-JSON 片段；保存前会重新编译校验。详细操作见 [docs/键位映射.md](../docs/键位映射.md) §9。
+JSON 片段；保存前会重新编译校验。详细操作见 [docs/键位映射.md](../docs/键位映射.md) §8。

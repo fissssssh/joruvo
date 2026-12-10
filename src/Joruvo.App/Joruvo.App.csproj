@@ -9,10 +9,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Joruvo</AssemblyName>
     <RootNamespace>Joruvo.App</RootNamespace>
-    <Version>0.7.1</Version>
-    <AssemblyVersion>0.7.1.0</AssemblyVersion>
-    <FileVersion>0.7.1</FileVersion>
-    <InformationalVersion>0.7.1</InformationalVersion>
+    <Version>0.7.2</Version>
+    <AssemblyVersion>0.7.2.0</AssemblyVersion>
+    <FileVersion>0.7.2</FileVersion>
+    <InformationalVersion>0.7.2</InformationalVersion>
     <Product>Joruvo</Product>
     <ApplicationIcon>Assets\joruvo.ico</ApplicationIcon>
     <Company>Joruvo</Company>
@@ -24,6 +24,10 @@
     <ProjectReference Include="..\Joruvo.Input\Joruvo.Input.csproj" />
     <ProjectReference Include="..\Joruvo.Keymap\Joruvo.Keymap.csproj" />
     <ProjectReference Include="..\Joruvo.Media\Joruvo.Media.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Joruvo.App.Tests" />
   </ItemGroup>
 
   <ItemGroup>

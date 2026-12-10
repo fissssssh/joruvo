@@ -231,10 +231,17 @@ public sealed class MouseLookController
     }
 
     /// <summary>
-    /// Re-presses the camera finger at its current position without changing the offset. Android
+    /// Re-presses the camera finger at the camera centre without changing the view. Android
     /// cancels an injected touch gesture when a physical touch starts on the device, while the
     /// scrcpy server still believes the old finger is down and drops subsequent MOVE-only events.
     /// A lift and press resets that state so the next movement reaches the device again.
+    ///
+    /// The new press lands on the configured centre instead of the point where the drag stopped.
+    /// The centre is the spot the camera finger starts from when the look begins, so it is the
+    /// position the profile already treats as clear of on-screen controls; an arbitrary drag end
+    /// can sit on one, and the target app may act on the fresh touch-down (buttons fire on DOWN).
+    /// Android only uses the movement between events, so moving the press point does not rotate
+    /// the view.
     /// </summary>
     public void Rebase()
     {
@@ -245,9 +252,7 @@ public sealed class MouseLookController
                 return;
             }
 
-            _sink.TouchUp(Options.PointerId, _lastX, _lastY, _screen.Width, _screen.Height);
-            _sink.TouchDown(Options.PointerId, _lastX, _lastY, _screen.Width, _screen.Height);
-            _downWithoutMove = true;
+            PressAtCentreLocked();
         }
     }
 
@@ -274,8 +279,8 @@ public sealed class MouseLookController
         _downWithoutMove = false;
     }
 
-    /// <summary>Lift at the edge and press again at the center (Recenter mode).</summary>
-    private void RecenterLocked()
+    /// <summary>Lift the finger where it is and press it again at the camera centre.</summary>
+    private void PressAtCentreLocked()
     {
         _sink.TouchUp(Options.PointerId, _lastX, _lastY, _screen.Width, _screen.Height);
         _sink.TouchDown(Options.PointerId, _centerX, _centerY, _screen.Width, _screen.Height);
@@ -284,6 +289,12 @@ public sealed class MouseLookController
         _offsetY = 0;
         _lastX = _centerX;
         _lastY = _centerY;
+    }
+
+    /// <summary>Lift at the edge and press again at the center (Recenter mode).</summary>
+    private void RecenterLocked()
+    {
+        PressAtCentreLocked();
         _lastRecenterMs = _clock.ElapsedMilliseconds;
         _recenterCount++;
         _sampledRecenters++;
@@ -402,7 +413,7 @@ public sealed class MouseLookController
     /// <summary>
     /// Android interprets a DOWN followed by an UP without movement as a click. A recenter can
     /// leave the virtual finger freshly pressed at the center, so emit a small drag in the last
-    /// movement direction before lifting to cancel an unintended tap on the game/window below.
+    /// movement direction before lifting to cancel an unintended tap on the app below.
     /// </summary>
     private void GuardTapLocked()
     {

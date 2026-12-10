@@ -1,0 +1,167 @@
+name: Nightly
+
+# Preview channel: every push to dev (or a manual run) produces a prerelease. The version is
+# <next version>-nightly.<UTC date>.<run>, the tag is nightly-<UTC date>-<run>-<attempt>, and only
+# the ten newest nightly releases are kept. Prereleases are invisible to /releases/latest, so the
+# stable update check never sees them.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  nightly:
+    name: Build and publish nightly
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $project = Get-Content -LiteralPath src/Joruvo.App/Joruvo.App.csproj -Raw
+          $projectVersion = [regex]::Match($project, '<Version>([^<]+)</Version>').Groups[1].Value
+          if ($projectVersion -notmatch '^\d+\.\d+\.\d+$') {
+              throw "项目版本不是 major.minor.patch：$projectVersion"
+          }
+
+          # The nightly previews the next release: one patch above the newest v* tag, and never below
+          # the version already declared in the project file.
+          $stableTags = @(git tag --list 'v*' --sort=-version:refname)
+          $base = $projectVersion
+          if ($stableTags.Count -gt 0) {
+              $stableVersion = $stableTags[0].TrimStart('v')
+              if ($stableVersion -match '^(\d+)\.(\d+)\.(\d+)$') {
+                  $nextPatch = '{0}.{1}.{2}' -f $Matches[1], $Matches[2], ([int]$Matches[3] + 1)
+                  if ([version]$nextPatch -gt [version]$base) {
+                      $base = $nextPatch
+                  }
+              }
+          }
+
+          $now = [DateTime]::UtcNow
+          $stamp = $now.ToString('yyyyMMdd', [System.Globalization.CultureInfo]::InvariantCulture)
+          $version = "$base-nightly.$stamp.$($env:GITHUB_RUN_NUMBER)"
+          $tag = "nightly-$stamp-$($env:GITHUB_RUN_NUMBER)-$($env:GITHUB_RUN_ATTEMPT)"
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "buildTime=$($now.ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture))" >> $env:GITHUB_OUTPUT
+          "shortSha=$($env:GITHUB_SHA.Substring(0, 7))" >> $env:GITHUB_OUTPUT
+
+      - name: Build portable folder and zip
+        shell: pwsh
+        run: .\publish.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+              choco install innosetup --no-progress -y
+          }
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+              throw "找不到 iscc：请先在构建机上安装 Inno Setup 6。"
+          }
+
+          iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer/Joruvo.iss
+          if ($LASTEXITCODE -ne 0) {
+              throw "编译安装包失败（退出码 $LASTEXITCODE）。"
+          }
+
+      - name: Publish prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "${{ steps.version.outputs.tag }}"
+          $assets = @(
+              "dist/Joruvo-$version-win-x64.zip",
+              "dist/installer/Joruvo-$version-setup.exe"
+          )
+          foreach ($asset in $assets) {
+              if (-not (Test-Path -LiteralPath $asset)) {
+                  throw "缺少发布产物：$asset"
+              }
+          }
+
+          $lastTag = git describe --tags --abbrev=0 --match 'v*' 2>$null
+          if ($LASTEXITCODE -ne 0) {
+              $lastTag = $null
+          }
+          $range = if ($lastTag) { "$lastTag..HEAD" } else { 'HEAD' }
+          $commits = @(git log $range --no-decorate --oneline -n 40)
+          $commitLines = if ($commits.Count -gt 0) {
+              ($commits | ForEach-Object { "- $_" }) -join "`n"
+          }
+          else {
+              '- 无新提交'
+          }
+
+          $notes = @(
+              '自动构建的先行版，来自最新提交，未做完整验证。',
+              '',
+              "- 版本：$version",
+              "- 分支：$($env:GITHUB_REF_NAME)",
+              "- 提交：$($env:GITHUB_SHA)",
+              "- 构建时间：${{ steps.version.outputs.buildTime }} UTC",
+              '',
+              '## 自上一个稳定版以来的提交',
+              '',
+              $commitLines,
+              '',
+              '附件包含安装包与便携 zip。应用内更新检查只读取稳定版，先行版需要手动下载新的构建。'
+          ) -join "`n"
+
+          $notesPath = Join-Path $env:RUNNER_TEMP 'nightly-notes.md'
+          Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
+
+          gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "Joruvo $version 先行版" --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) {
+              throw "创建先行版发布失败。"
+          }
+
+      # Keep the channel browsable: drop nightly releases (and their tags) beyond the newest ten.
+      - name: Prune old nightlies
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $releases = gh release list --limit 100 --json tagName,createdAt | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) {
+              throw "读取发布列表失败。"
+          }
+
+          $nightlies = @(
+              $releases |
+                  Where-Object { $_.tagName -like 'nightly-*' } |
+                  Sort-Object -Property createdAt -Descending
+          )
+          foreach ($release in ($nightlies | Select-Object -Skip 10)) {
+              gh release delete $release.tagName --yes --cleanup-tag
+              if ($LASTEXITCODE -ne 0) {
+                  Write-Warning "删除旧先行版 $($release.tagName) 失败。"
+              }
+          }
+
+          Write-Host "保留的先行版数量：$([Math]::Min($nightlies.Count, 10))"
+          exit 0

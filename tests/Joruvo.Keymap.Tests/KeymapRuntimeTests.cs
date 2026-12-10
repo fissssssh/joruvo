@@ -7,11 +7,10 @@ public sealed class KeymapRuntimeTests
 {
     private static (KeymapRuntime Runtime, RecordingInputSink Sink, TestClock Clock) Create(
         string bindings,
-        string mouse = "{}",
         int width = 1000,
         int height = 500)
     {
-        var profile = KeymapTestKit.CompileBindings(bindings, mouse);
+        var profile = KeymapTestKit.CompileBindings(bindings);
         var sink = new RecordingInputSink();
         var clock = new TestClock();
         var runtime = new KeymapRuntime(sink, clock: clock.Read);
@@ -268,101 +267,6 @@ public sealed class KeymapRuntimeTests
     }
 
     [Fact]
-    public void SwitchKey_TogglesTheWholeKeymap()
-    {
-        var profile = KeymapTestKit.Compile("""
-        {
-          "version": 1,
-          "name": "switch",
-          "switchKey": "F12",
-          "bindings": [{ "key": "F", "type": "tap", "at": [0.5, 0.5] }]
-        }
-        """);
-        var sink = new RecordingInputSink();
-        var clock = new TestClock();
-        var run = new KeymapRuntime(sink, clock: clock.Read);
-        run.SetProfile(profile);
-        run.SetFrameSize(1000, 500);
-
-        var switchKey = KeymapTestKit.Vk("F12");
-        var f = KeymapTestKit.Vk("F");
-
-        Assert.True(run.KeyDown(f, KeymapModifiers.None));
-        run.KeyUp(f, KeymapModifiers.None);
-        Assert.True(run.Options.Enabled);
-
-        Assert.True(run.KeyDown(switchKey, KeymapModifiers.None));
-        Assert.False(run.Options.Enabled);
-        Assert.True(run.KeyUp(switchKey, KeymapModifiers.None));
-
-        Assert.False(run.KeyDown(f, KeymapModifiers.None));
-
-        Assert.True(run.KeyDown(switchKey, KeymapModifiers.None));
-        Assert.True(run.Options.Enabled);
-        Assert.True(run.KeyDown(f, KeymapModifiers.None));
-    }
-
-    [Fact]
-    public void MouseLook_StartsOnRightDeltaAndSendsNoBack()
-    {
-        var (runtime, sink, clock) = Create(
-            "[]",
-            """{ "right": { "type": "mouseLook", "sensitivity": 1.0, "pointer": 0, "center": [0.5, 0.5], "radius": [0.2, 0.26], "mode": "Recenter" } }""");
-
-        Assert.True(runtime.MouseDown(PointerButton.Right, 10, 10));
-        Assert.Empty(sink.Events);
-
-        Assert.True(runtime.AddLookDelta(10, 0));
-        clock.Advance(8);
-        runtime.Tick();
-
-        Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
-        Assert.Contains(sink.Events, e => e.StartsWith("touch Move 0 ", StringComparison.Ordinal));
-        Assert.DoesNotContain(sink.Events, e => e.StartsWith("back ", StringComparison.Ordinal));
-
-        Assert.True(runtime.MouseUp(PointerButton.Right, 10, 10));
-        Assert.Contains(sink.Events, e => e.StartsWith("touch Up 0 ", StringComparison.Ordinal));
-        Assert.DoesNotContain(sink.Events, e => e.StartsWith("back ", StringComparison.Ordinal));
-        Assert.False(runtime.IsLooking);
-    }
-
-    [Fact]
-    public void MouseLook_ShortRightClickDoesNotSendBack()
-    {
-        var (runtime, sink, clock) = Create(
-            "[]",
-            """{ "right": { "type": "mouseLook", "pointer": 0 } }""");
-
-        runtime.MouseDown(PointerButton.Right, 10, 10);
-        clock.Advance(100);
-        runtime.MouseUp(PointerButton.Right, 10, 10);
-
-        Assert.Empty(sink.Events);
-    }
-
-    [Fact]
-    public void MouseWheel_UsesProfileMultiplier()
-    {
-        var (runtime, sink, _) = Create("[]", """{ "wheel": { "type": "wheel", "dy": -1.0 } }""");
-
-        Assert.True(runtime.Wheel(1, 500, 250));
-        Assert.Contains(sink.Events, e => e.StartsWith("scroll 500,250 1000x500 h=0 v=-1", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MouseLeft_CanBeRemappedToTap()
-    {
-        var (runtime, sink, _) = Create(
-            "[]",
-            """{ "left": { "type": "tap", "at": [0.5, 0.5], "duration": 40, "hold": true } }""");
-
-        Assert.True(runtime.MouseDown(PointerButton.Left, 10, 10));
-        Assert.Single(sink.Touches("Down"));
-        Assert.True(runtime.MouseUp(PointerButton.Left, 10, 10));
-        Assert.Single(sink.Touches("Up"));
-    }
-
-    [Fact]
     public void KeyAndTextActions_AreInjectedDirectly()
     {
         var (runtime, sink, _) = Create("""
@@ -478,6 +382,7 @@ public sealed class KeymapRuntimeTests
         var (runtime, sink, _) = Create(
             """
             [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5], "radius": 0.2 },
               { "key": "F1", "type": "tap", "at": [0.1, 0.1], "hold": true },
               { "key": "F2", "type": "tap", "at": [0.2, 0.2], "hold": true },
               { "key": "F3", "type": "tap", "at": [0.3, 0.3], "hold": true },
@@ -487,8 +392,7 @@ public sealed class KeymapRuntimeTests
               { "key": "F7", "type": "tap", "at": [0.7, 0.7], "hold": true },
               { "key": "F8", "type": "tap", "at": [0.8, 0.8], "hold": true }
             ]
-            """,
-            """{ "right": { "type": "mouseLook", "pointer": 0 } }""");
+            """);
 
         var keys = Enumerable.Range(1, 8).Select(index => KeymapTestKit.Vk("F" + index)).ToArray();
         const int cycles = 40;

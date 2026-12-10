@@ -39,7 +39,7 @@ dotnet test tests\Joruvo.Keymap.Tests\Joruvo.Keymap.Tests.csproj
 
 ## 输入模型（当前实现约定）
 
-- 只有两种模式：直控与键位。没有激活的键位配置、关闭键位映射、或用 `switchKey` 关闭键位层时进入直控。
+- 只有两种模式：直控与键位。没有激活的键位配置或关闭键位映射时进入直控。
 - 直控：左键触摸（点按/长按/拖动）、滚轮；右键 BACK、中键 HOME、X1 多任务、X2 通知栏；键盘按 Android 键码注入；`Ctrl+C` / `Ctrl+X` 走 `GET_CLIPBOARD(COPY/CUT)`；`Ctrl+V` 粘贴本机剪贴板；不发送 hover，不显示鼠标指针。
 - 键位模式：只保留左键与滚轮作为触摸回退；右键、中键、侧键、键盘必须由 profile 消费；投屏窗口的 IME 保持关闭。
 - 本地快捷键（`Esc`、`F1`–`F3`、`F11`、`Ctrl+V` 等）始终归主机。
@@ -69,6 +69,7 @@ dotnet test tests\Joruvo.Keymap.Tests\Joruvo.Keymap.Tests.csproj
 - 不对 `main` 与 `v*` 标签使用 `--force` / `--force-with-lease`；`v*` 标签受保护，不得删除或覆盖。
 - 分支保护的 `enforce_admins=false` 是维护者与紧急发布的直推通道，自动化代理不得据此把变更直接落到 `main`。
 - 发布由用户确认：版本号提交、合并到 `main`、创建并推送 `v*` 标签前先取得用户指示。
+- 发布通道：推送 `v*` 标签走稳定版，推送到 `dev` 生成先行版（预发布）；两者都由 `.github/workflows` 中的工作流构建并上传，产物不手工上传。
 - 需要调整仓库设置（分支保护、必需检查、标签保护）时，先说明理由并等待用户同意。
 
 ## 完成前自检

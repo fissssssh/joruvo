@@ -665,7 +665,7 @@ public sealed partial class KeymapRuntime
 
         public override bool Start(long now)
         {
-            // lookPad is a game look control like fire: it only acts inside FPS mode.
+            // lookPad is an on-screen look control like fire: it only acts inside FPS mode.
             if (!Owner.IsFpsMode || Owner._padLook.IsActive)
             {
                 return false;
@@ -741,9 +741,12 @@ public sealed partial class KeymapRuntime
 
     /// <summary>
     /// Digital joystick sharing one finger between several direction keys. The finger lands at a
-    /// jittered centre, tilt can be limited with <c>strength</c>, and direction changes can be
-    /// interpolated over at least <c>smoothing</c> milliseconds. With humanization on, the actual
-    /// duration is distance-limited and the path is a small S curve instead of a straight snap.
+    /// jittered centre and tilt can be limited with <c>strength</c>. A deterministic profile
+    /// interpolates linearly between two endpoints over at least <c>smoothing</c> milliseconds. With
+    /// humanization on, a second-order (spring) model carries the finger so a direction change keeps
+    /// its momentum instead of restarting from rest, and every press adds its own grip constants, a
+    /// quasi-periodic tremor, a slow contact drift, a small thumb arc and a jittered, distance-capped
+    /// reporting cadence.
     /// </summary>
     private sealed class JoystickAction : RuntimeAction
     {
@@ -753,6 +756,22 @@ public sealed partial class KeymapRuntime
         /// <summary>Safety cap for an unusually long joystick travel (max radius with strength 2).</summary>
         private const int MaxTransitionMs = 400;
 
+        /// <summary>Spring stiffness bounds; the upper bound keeps a 4 ms substep stable.</summary>
+        private const double MinOmega = 8;
+
+        private const double MaxOmega = 100;
+
+        /// <summary>The spring integrates in fixed substeps so a stalled UI tick cannot overshoot.</summary>
+        private const double SubstepSeconds = 0.004;
+
+        private const double WanderTauSeconds = 1.2;
+        private const double WanderAngleSigmaDegrees = 1.2;
+        private const double WanderGainSigma = 0.015;
+        private const double SwayTauSeconds = 0.03;
+        private const double LagKappaSeconds = 0.0035;
+        private const double LagTauSeconds = 0.045;
+        private const double DriftTauSeconds = 0.9;
+
         private readonly CompiledAction _spec;
         private readonly int _centerX;
         private readonly int _centerY;
@@ -760,26 +779,57 @@ public sealed partial class KeymapRuntime
         private readonly int _shortSide;
         private readonly double _strength;
         private readonly int _smoothing;
+        private readonly bool _humanized;
+        private readonly bool _strengthJitter;
         private readonly Dictionary<int, JoystickDirection> _keys = [];
+        private readonly double[] _tremorHz = new double[3];
+        private readonly double[] _tremorPhase = new double[3];
+
         private int _pointer = -1;
-        private int _currentX;
-        private int _currentY;
+        private bool _boostHeld;
+        private bool _down;
         private int _lastX;
         private int _lastY;
+
+        // Deterministic path (humanization off): linear interpolation between two endpoints.
+        private int _currentX;
+        private int _currentY;
         private int _targetX;
         private int _targetY;
-        private int _control1X;
-        private int _control1Y;
-        private int _control2X;
-        private int _control2Y;
         private int _fromX;
         private int _fromY;
         private int _transitionMs;
         private long _transitionStart;
         private bool _transitioning;
-        private bool _boostHeld;
-        private bool _down;
         private long _nextAt;
+
+        // Spring model (humanization on).
+        private double _px;
+        private double _py;
+        private double _vx;
+        private double _vy;
+        private double _tx;
+        private double _ty;
+        private double _omega = MinOmega;
+        private double _zeta = 1;
+        private double _angleBiasDegrees;
+        private double _wanderAngleDegrees;
+        private double _gain = 1;
+        private double _wanderGain;
+        private double _tremorPixels;
+        private double _driftX;
+        private double _driftY;
+        private double _driftSigma;
+        private double _driftTau = DriftTauSeconds;
+        private double _lagX;
+        private double _lagY;
+        private double _swayX;
+        private double _swayY;
+        private double _swayAmplitude;
+        private double _reportBaseMs = 1000.0 / 180.0;
+        private double _elapsedMs;
+        private long _lastTickAt;
+        private long _nextEmitAt;
 
         public JoystickAction(KeymapRuntime owner, CompiledAction spec)
             : base(owner)
@@ -790,6 +840,8 @@ public sealed partial class KeymapRuntime
             _radius = Math.Max(8, (int)Math.Round(spec.Radius * _shortSide));
             _strength = Math.Clamp(spec.Strength, 0.1, 2);
             _smoothing = Math.Clamp(spec.SmoothingMs, 0, 200);
+            _humanized = owner.HumanizeEnabled;
+            _strengthJitter = spec.StrengthJitter;
             _boostHeld = spec.BoostKeys.Any(owner._heldBoostKeys.Contains);
         }
 
@@ -808,10 +860,58 @@ public sealed partial class KeymapRuntime
             _currentY = _centerY;
             _lastX = _centerX;
             _lastY = _centerY;
+            _px = _centerX;
+            _py = _centerY;
+            _tx = _centerX;
+            _ty = _centerY;
+            _lastTickAt = now;
+            _nextAt = now;
+            _nextEmitAt = now;
+            if (_humanized)
+            {
+                InitPress();
+            }
+
             SendTouch(MotionAction.Down, _pointer, _centerX, _centerY, droppable: false);
             _down = true;
-            _nextAt = now;
             return true;
+        }
+
+        /// <summary>
+        /// Draws the constants that stay fixed for this whole press. A thumb is consistent within one
+        /// push, so the angle/radial error is drawn once here instead of per segment; the slow wander
+        /// and tremor are added on top while the finger is down.
+        /// </summary>
+        private void InitPress()
+        {
+            var amplitude = (double)Owner._randomOffsetPixels;
+            _angleBiasDegrees = Owner.NextSignedUnit() * Math.Min(5.0, amplitude * 0.6);
+
+            // Always draw the radial sample so a profile that only differs in strengthJitter keeps the
+            // same random stream (deterministic tests and reproducible presses).
+            var radialError = Math.Abs(Owner.NextSignedUnit()) * Math.Min(0.05, amplitude * 0.006);
+            _gain = _strengthJitter ? 1.0 - radialError : 1.0;
+            _zeta = 0.82 + Owner.NextUnit() * 0.18;
+            _reportBaseMs = 1000.0 / (150.0 + Owner.NextUnit() * 90.0);
+            _tremorPixels = Math.Min(0.5 * amplitude, 3.0) / 3.0;
+            for (var i = 0; i < _tremorHz.Length; i++)
+            {
+                _tremorHz[i] = 8.0 + Owner.NextUnit() * 6.0;
+                _tremorPhase[i] = Owner.NextUnit() * Math.PI * 2;
+            }
+
+            _driftSigma = Math.Min(0.75 * amplitude, 4.0);
+            _driftTau = DriftTauSeconds * (0.6 + Owner.NextUnit() * 0.8);
+            _wanderAngleDegrees = 0;
+            _wanderGain = 0;
+            _driftX = 0;
+            _driftY = 0;
+            _lagX = 0;
+            _lagY = 0;
+            _swayX = 0;
+            _swayY = 0;
+            var sway = _radius * (0.03 + Owner.NextUnit() * 0.04);
+            _swayAmplitude = Owner.NextUnit() < 0.5 ? -sway : sway;
         }
 
         public void Press(int virtualKey, JoystickDirection direction, long now)
@@ -863,7 +963,18 @@ public sealed partial class KeymapRuntime
 
         public override void Tick(long now)
         {
-            if (!_down || !_transitioning || now < _nextAt)
+            if (!_down)
+            {
+                return;
+            }
+
+            if (_humanized)
+            {
+                Step(now);
+                return;
+            }
+
+            if (!_transitioning || now < _nextAt)
             {
                 return;
             }
@@ -934,21 +1045,28 @@ public sealed partial class KeymapRuntime
             }
 
             // A human thumb does not hit the exact 0/45/90 degree vector or distance each time.
-            if (length > 0)
+            if (_humanized)
             {
-                (dx, dy) = Owner.JitterDirection(dx, dy);
+                (dx, dy) = ApplyGrip(dx, dy);
             }
 
-            _targetX = (int)Math.Round(_centerX + dx * _radius * _strength);
-            _targetY = (int)Math.Round(_centerY + dy * _radius * _strength);
+            var targetX = _centerX + dx * _radius * _strength;
+            var targetY = _centerY + dy * _radius * _strength;
+
+            if (_humanized)
+            {
+                SetSpringTarget(targetX, targetY);
+                return;
+            }
+
+            _targetX = (int)Math.Round(targetX);
+            _targetY = (int)Math.Round(targetY);
             _targetX = Math.Clamp(_targetX, 0, Math.Max(0, Owner._frameWidth - 1));
             _targetY = Math.Clamp(_targetY, 0, Math.Max(0, Owner._frameHeight - 1));
 
             _fromX = _currentX;
             _fromY = _currentY;
-            (_control1X, _control1Y, _control2X, _control2Y) =
-                Owner.BuildJoystickPath(_fromX, _fromY, _targetX, _targetY);
-            _transitionMs = ResolveTransitionMs(_fromX, _fromY, _targetX, _targetY);
+            _transitionMs = _smoothing;
             _transitionStart = now;
             _transitioning = true;
             _nextAt = now;
@@ -966,34 +1084,218 @@ public sealed partial class KeymapRuntime
         }
 
         /// <summary>
-        /// Resolves the transition duration. <c>smoothing</c> is the minimum; with humanization on,
-        /// a distance cap keeps a full deflection at roughly the speed of a thumb instead of
-        /// crossing the whole joystick in 30 ms. <c>smoothing: 0</c> keeps the explicit instant mode.
+        /// Human press: rotate the digital vector by the press angle bias plus the slow wander, then
+        /// shorten it by the press radial gain. The rotation runs after the diagonal normalization, so
+        /// two keys never produce an exact 45 degree vector and a full deflection is never the exact
+        /// same distance twice.
         /// </summary>
-        private int ResolveTransitionMs(int fromX, int fromY, int targetX, int targetY)
+        private (double X, double Y) ApplyGrip(double x, double y)
         {
-            if (_smoothing <= 0)
+            var degrees = _angleBiasDegrees + _wanderAngleDegrees;
+            if (degrees != 0)
             {
-                return 0;
+                var radians = degrees * Math.PI / 180.0;
+                var cos = Math.Cos(radians);
+                var sin = Math.Sin(radians);
+                var rotatedX = x * cos - y * sin;
+                var rotatedY = x * sin + y * cos;
+                x = rotatedX;
+                y = rotatedY;
             }
 
-            if (!Owner.HumanizeEnabled)
+            var scale = _gain * (1 + _wanderGain);
+            return (x * scale, y * scale);
+        }
+
+        /// <summary>
+        /// Human press: clamps the requested target to the stick's reachable disc and re-derives the
+        /// spring stiffness. A thumb never leaves the stick, so a boosted target stops exactly at
+        /// 2 x radius even after the grip rotation shortened it.
+        /// </summary>
+        private void SetSpringTarget(double x, double y)
+        {
+            var reach = _radius * _strength * 2;
+            var ox = x - _centerX;
+            var oy = y - _centerY;
+            var length = Math.Sqrt(ox * ox + oy * oy);
+            if (length > reach && length > 0)
             {
-                return _smoothing;
+                x = _centerX + ox / length * reach;
+                y = _centerY + oy / length * reach;
             }
 
-            var dx = targetX - fromX;
-            var dy = targetY - fromY;
+            _tx = x;
+            _ty = y;
+            _omega = ResolveOmega();
+        }
+
+        /// <summary>
+        /// Spring stiffness for the distance that is still to travel. <c>smoothing</c> is the minimum
+        /// settle time; the thumb speed cap sets a lower bound whenever the requested throw is longer
+        /// than <c>smoothing</c> would allow. A critically damped spring settles (2%) in ~5.8/omega.
+        /// </summary>
+        private double ResolveOmega()
+        {
+            var dx = _tx - _px;
+            var dy = _ty - _py;
             var distance = Math.Sqrt(dx * dx + dy * dy);
+            var settle = distance / Math.Max(1.0, _shortSide * MaxSpeedShortSidesPerSecond);
+            if (_smoothing > 0)
+            {
+                settle = Math.Max(settle, _smoothing / 1000.0);
+            }
 
-            // 1.8 short sides per second is about 110 ms for a full deflection on a 1080p frame.
-            var maxSpeed = Math.Max(1.0, _shortSide * MaxSpeedShortSidesPerSecond);
-            var byDistance = (int)Math.Ceiling(distance / maxSpeed * 1000);
-            var duration = Math.Clamp(
-                Owner.JitterSmoothing(Math.Max(_smoothing, byDistance)),
-                _smoothing,
-                MaxTransitionMs);
-            return duration;
+            settle = Math.Clamp(settle, 0.02, MaxTransitionMs / 1000.0);
+            return Math.Clamp(5.8 / settle, MinOmega, MaxOmega);
+        }
+
+        /// <summary>Human press: integrates the spring, updates the low-frequency noise and emits.</summary>
+        private void Step(long now)
+        {
+            var dtMs = Math.Clamp(now - _lastTickAt, 0, 100);
+            if (dtMs <= 0)
+            {
+                return;
+            }
+
+            _lastTickAt = now;
+            _elapsedMs += dtMs;
+            var dt = dtMs / 1000.0;
+            UpdateWander(dt);
+
+            var remaining = dt;
+            while (remaining > 1e-9)
+            {
+                var substep = Math.Min(SubstepSeconds, remaining);
+                Integrate(substep);
+                remaining -= substep;
+            }
+
+            UpdateLag(dt);
+            UpdateSway(dt);
+
+            if (now < _nextEmitAt)
+            {
+                return;
+            }
+
+            EmitReported();
+            ScheduleNextEmit(now);
+        }
+
+        /// <summary>
+        /// Reports on a jittered cadence instead of the runtime tick, so the packet stream is not a
+        /// perfectly periodic heartbeat. The interval is bounded around the press report rate and an
+        /// occasional late packet models a dropped digitizer sample.
+        /// </summary>
+        private void ScheduleNextEmit(long now)
+        {
+            var interval = _reportBaseMs * (0.72 + Owner.NextUnit() * 0.56);
+            if (Owner.NextUnit() < 0.02)
+            {
+                interval += _reportBaseMs;
+            }
+
+            _nextEmitAt = now + (long)Math.Round(Math.Clamp(interval, 2, _reportBaseMs * 3));
+        }
+
+        /// <summary>Semi-implicit Euler; stable for omega * dt &lt; 2, which the substep guarantees.</summary>
+        private void Integrate(double dt)
+        {
+            var stiffness = _omega * _omega;
+            var damping = 2 * _zeta * _omega;
+            _vx += (stiffness * (_tx - _px) - damping * _vx) * dt;
+            _vy += (stiffness * (_ty - _py) - damping * _vy) * dt;
+            _px += _vx * dt;
+            _py += _vy * dt;
+            if (Math.Abs(_tx - _px) < 0.4 && Math.Abs(_ty - _py) < 0.4 &&
+                Math.Abs(_vx) < 6 && Math.Abs(_vy) < 6)
+            {
+                _px = _tx;
+                _py = _ty;
+                _vx = 0;
+                _vy = 0;
+            }
+        }
+
+        /// <summary>
+        /// Slow thumb-roll wander (Ornstein–Uhlenbeck) on top of the press constants: the vector keeps
+        /// drifting by a degree or two instead of being frozen after the key press.
+        /// </summary>
+        private void UpdateWander(double dt)
+        {
+            var decay = Math.Exp(-dt / WanderTauSeconds);
+            var kick = Math.Sqrt(Math.Max(0, 1 - decay * decay));
+            _wanderAngleDegrees = _wanderAngleDegrees * decay +
+                                  WanderAngleSigmaDegrees * kick * Owner.NextNormal();
+            _wanderGain = _wanderGain * decay + WanderGainSigma * kick * Owner.NextNormal();
+
+            var driftDecay = Math.Exp(-dt / Math.Max(0.1, _driftTau));
+            var driftKick = Math.Sqrt(Math.Max(0, 1 - driftDecay * driftDecay));
+            _driftX = _driftX * driftDecay + _driftSigma * driftKick * Owner.NextNormal();
+            _driftY = _driftY * driftDecay + _driftSigma * driftKick * Owner.NextNormal();
+        }
+
+        /// <summary>The contact-patch centroid lags the finger centre while the finger moves.</summary>
+        private void UpdateLag(double dt)
+        {
+            var limit = Math.Min(6.0, Math.Max(1.5, _radius * 0.05));
+            var targetX = Math.Clamp(LagKappaSeconds * _vx, -limit, limit);
+            var targetY = Math.Clamp(LagKappaSeconds * _vy, -limit, limit);
+            var blend = Math.Min(1, dt / LagTauSeconds);
+            _lagX += (targetX - _lagX) * blend;
+            _lagY += (targetY - _lagY) * blend;
+        }
+
+        /// <summary>
+        /// A thumb pivots around its base, so a straight push bows sideways. The bow peaks halfway and
+        /// returns to zero at both ends, and it is filtered so a direction change cannot jump the point.
+        /// </summary>
+        private void UpdateSway(double dt)
+        {
+            var ox = _tx - _centerX;
+            var oy = _ty - _centerY;
+            var reach = Math.Sqrt(ox * ox + oy * oy);
+            var targetX = 0.0;
+            var targetY = 0.0;
+            if (reach >= 1 && _swayAmplitude != 0)
+            {
+                var px = _px - _centerX;
+                var py = _py - _centerY;
+                var travelled = Math.Clamp(Math.Sqrt(px * px + py * py) / reach, 0, 1);
+                var bow = _swayAmplitude * Math.Sin(Math.PI * travelled);
+                targetX = -oy / reach * bow;
+                targetY = ox / reach * bow;
+            }
+
+            var blend = Math.Min(1, dt / SwayTauSeconds);
+            _swayX += (targetX - _swayX) * blend;
+            _swayY += (targetY - _swayY) * blend;
+        }
+
+        /// <summary>
+        /// Human press: the reported point is the spring position plus the contact noise. The tremor
+        /// is quasi-periodic (a white-noise jitter per packet would look more artificial than a still
+        /// point), the drift is slow, and the lag trails the motion.
+        /// </summary>
+        private void EmitReported()
+        {
+            var tremorX = 0.0;
+            var tremorY = 0.0;
+            for (var i = 0; i < _tremorHz.Length; i++)
+            {
+                var phase = 2 * Math.PI * _tremorHz[i] * _elapsedMs / 1000.0 + _tremorPhase[i];
+                tremorX += _tremorPixels * Math.Sin(phase);
+                tremorY += _tremorPixels * Math.Cos(phase);
+            }
+
+            var x = _px + _driftX + _swayX + _lagX + tremorX;
+            var y = _py + _driftY + _swayY + _lagY + tremorY;
+            var ix = Math.Clamp((int)Math.Round(x), 0, Math.Max(0, Owner._frameWidth - 1));
+            var iy = Math.Clamp((int)Math.Round(y), 0, Math.Max(0, Owner._frameHeight - 1));
+            SendTouch(MotionAction.Move, _pointer, ix, iy, droppable: true);
+            _lastX = ix;
+            _lastY = iy;
         }
 
         private void Advance(long now)
@@ -1004,31 +1306,8 @@ public sealed partial class KeymapRuntime
             }
 
             var t = Math.Clamp((double)(now - _transitionStart) / _transitionMs, 0, 1);
-            if (Owner.HumanizeEnabled)
-            {
-                // A thumb accelerates from rest, moves through the stick and settles at the target.
-                // Smoothstep gives that acceleration/deceleration; a cubic Bézier with two slightly
-                // opposed control points also gives the path a gentle S shape, so consecutive
-                // pointer samples are not collinear.
-                var eased = t * t * (3 - 2 * t);
-                var inverse = 1 - eased;
-                _currentX = (int)Math.Round(
-                    inverse * inverse * inverse * _fromX +
-                    3 * inverse * inverse * eased * _control1X +
-                    3 * inverse * eased * eased * _control2X +
-                    eased * eased * eased * _targetX);
-                _currentY = (int)Math.Round(
-                    inverse * inverse * inverse * _fromY +
-                    3 * inverse * inverse * eased * _control1Y +
-                    3 * inverse * eased * eased * _control2Y +
-                    eased * eased * eased * _targetY);
-            }
-            else
-            {
-                _currentX = (int)Math.Round(_fromX + (_targetX - _fromX) * t);
-                _currentY = (int)Math.Round(_fromY + (_targetY - _fromY) * t);
-            }
-
+            _currentX = (int)Math.Round(_fromX + (_targetX - _fromX) * t);
+            _currentY = (int)Math.Round(_fromY + (_targetY - _fromY) * t);
             if (t >= 1)
             {
                 _transitioning = false;
@@ -1153,7 +1432,6 @@ public sealed partial class KeymapRuntime
                     return;
 
                 case KeymapActionKind.Tap:
-                case KeymapActionKind.LongPress:
                 case KeymapActionKind.Swipe:
                 {
                     var run = Owner.CreateRun(action);

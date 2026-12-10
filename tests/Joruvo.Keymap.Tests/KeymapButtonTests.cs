@@ -8,11 +8,10 @@ public sealed class KeymapButtonTests
 {
     private static (KeymapRuntime Runtime, RecordingInputSink Sink, TestClock Clock) Create(
         string bindings,
-        string mouse = "{}",
         int width = 1000,
         int height = 500)
     {
-        var profile = KeymapTestKit.CompileBindings(bindings, mouse);
+        var profile = KeymapTestKit.CompileBindings(bindings);
         var sink = new RecordingInputSink();
         var clock = new TestClock();
         var runtime = new KeymapRuntime(sink, clock: clock.Read);
@@ -515,15 +514,15 @@ public sealed class KeymapButtonTests
         {
           "version": 1,
           "name": "pointer",
-          "mouse": { "right": { "type": "mouseLook", "pointer": 0 } },
           "bindings": [
+            { "key": "F9", "type": "fps", "at": [0.5, 0.5], "radius": 0.2, "pointer": 0 },
             { "key": "Z", "type": "lookPad", "at": [0.5, 0.5], "radius": [0.1, 0.1], "pointer": 0 }
           ]
         }
         """);
 
         Assert.False(conflict.IsValid);
-        Assert.Contains(conflict.Issues, issue => issue.Path == "bindings[0].pointer");
+        Assert.Contains(conflict.Issues, issue => issue.Path == "bindings[1].pointer");
     }
 
     [Fact]
@@ -566,6 +565,7 @@ public sealed class KeymapButtonTests
         Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
         Assert.True(runtime.IsLooking);
         Assert.True(runtime.IsFpsMode);
+        Assert.False(runtime.IsFpsHoldMode);
         Assert.Contains(sink.Events, e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
 
         Assert.True(runtime.AddLookDelta(10, 0));
@@ -582,6 +582,22 @@ public sealed class KeymapButtonTests
         Assert.False(runtime.IsFpsMode);
         Assert.Contains(sink.Events, e => e.StartsWith("touch Up 0 ", StringComparison.Ordinal));
         Assert.Equal(new KeymapPoint(0.8, 0.2), cursor);
+    }
+
+    [Fact]
+    public void Fps_HoldReportsHoldModeUntilTheTriggerIsReleased()
+    {
+        var (runtime, _, _) = Create(
+            """[{ "key": "F9", "type": "fps", "mode": "hold" }]""");
+
+        var key = KeymapTestKit.Vk("F9");
+        Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
+        Assert.True(runtime.IsFpsMode);
+        Assert.True(runtime.IsFpsHoldMode);
+
+        runtime.KeyUp(key, KeymapModifiers.None);
+        Assert.False(runtime.IsFpsMode);
+        Assert.False(runtime.IsFpsHoldMode);
     }
 
     [Fact]
@@ -1041,6 +1057,76 @@ public sealed class KeymapButtonTests
     }
 
     [Fact]
+    public void LookPad_IdleMovementGap_KeepsTheHeldFingerDown()
+    {
+        var (runtime, sink, clock) = Create(
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
+
+        ToggleFps(runtime);
+        var key = KeymapTestKit.Vk("X");
+        Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        // The lookPad finger holds an on-screen button. Pausing the mouse and moving again must not
+        // lift it: the UP would end the hold, and the new DOWN would land where the drag stopped
+        // instead of on the anchor.
+        clock.Advance(KeymapRuntime.LookRebaseIdleMs);
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        Assert.Equal(2, sink.Touches("Down").Length); // FPS camera + lookPad finger.
+        Assert.Empty(sink.Touches("Up"));
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 1 719,250", StringComparison.Ordinal));
+        Assert.True(runtime.IsLooking);
+
+        runtime.KeyUp(key, KeymapModifiers.None);
+        Assert.Single(sink.Touches("Up")); // Only the lookPad key release lifts its finger.
+        Assert.True(runtime.IsFpsMode);
+        ToggleFps(runtime);
+        Assert.Equal(2, sink.Touches("Up").Length);
+        Assert.False(runtime.IsLooking);
+    }
+
+    [Fact]
+    public void FpsCamera_RebasesAtTheCentreAfterLookPadRelease()
+    {
+        var (runtime, sink, clock) = Create(
+            """
+            [
+              { "key": "F9", "type": "fps", "at": [0.5, 0.5] },
+              { "key": "X", "type": "lookPad", "at": [0.7, 0.5], "radius": [0.1, 0.1] }
+            ]
+            """);
+
+        ToggleFps(runtime);
+        // Put the camera finger off-centre first; the rebase must not press again there.
+        Assert.True(runtime.AddLookDelta(100, 0));
+        var key = KeymapTestKit.Vk("X");
+        Assert.True(runtime.KeyDown(key, KeymapModifiers.None));
+        Assert.True(runtime.KeyUp(key, KeymapModifiers.None));
+
+        // Once the pad is gone the FPS camera finger still recovers from an idle gap. It is lifted
+        // where the drag stopped and pressed again at the camera centre, so the fresh touch-down
+        // cannot land on an on-screen control that sits under the stopped finger.
+        clock.Advance(KeymapRuntime.LookRebaseIdleMs);
+        Assert.True(runtime.AddLookDelta(10, 0));
+
+        Assert.Equal(3, sink.Touches("Down").Length); // camera, lookPad, re-pressed camera.
+        Assert.Equal(2, sink.Touches("Up").Length);   // lookPad release, camera rebase.
+        Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 600,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Touches("Down"), e => e.StartsWith("touch Down 0 500,250", StringComparison.Ordinal));
+        // The movement continues from the centre, so the injected delta (camera rotation) is unchanged.
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 510,250", StringComparison.Ordinal));
+
+        ToggleFps(runtime);
+        Assert.False(runtime.IsLooking);
+    }
+
+    [Fact]
     public void TapToggleOnlyProfile_ReservesPointerZeroForTheCamera()
     {
         var (runtime, sink, clock) = Create("""
@@ -1134,15 +1220,18 @@ public sealed class KeymapButtonTests
         Assert.Equal(2, sink.Touches("Move").Length);
 
         // Touching the phone screen physically makes Android cancel the injected gesture. The
-        // next movement after a pause must lift and re-press the camera at its current point.
+        // next movement after a pause must lift the camera and press it again at the camera
+        // centre, never where the drag stopped: an on-screen control under that point would fire
+        // on the fresh DOWN. The movement continues from the centre, so the injected delta is
+        // unchanged.
         clock.Advance(KeymapRuntime.LookRebaseIdleMs);
         Assert.True(runtime.AddLookDelta(10, 0));
 
         var downs = sink.Touches("Down");
         Assert.Equal(2, downs.Length);
-        Assert.Contains("touch Down 0 520,250", downs[1]);
+        Assert.Contains("touch Down 0 500,250", downs[1]);
         Assert.Contains(sink.Touches("Up"), e => e.StartsWith("touch Up 0 520,250", StringComparison.Ordinal));
-        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 530,250", StringComparison.Ordinal));
+        Assert.Contains(sink.Touches("Move"), e => e.StartsWith("touch Move 0 510,250", StringComparison.Ordinal));
 
         Assert.True(runtime.KeyUp(KeymapTestKit.Vk("F8"), KeymapModifiers.None));
         runtime.ReleaseAll();

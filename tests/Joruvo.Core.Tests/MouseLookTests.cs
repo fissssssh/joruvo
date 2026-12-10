@@ -122,7 +122,7 @@ public sealed class MouseLookTests
     }
 
     [Fact]
-    public void Rebase_LiftsAndPressesAtTheCurrentPositionWithoutMovingCamera()
+    public void Rebase_LiftsAndPressesAtTheCameraCentre()
     {
         var sink = new RecordingSink();
         var options = new MouseLookOptions
@@ -152,11 +152,12 @@ public sealed class MouseLookTests
                 "down 0 500,500 1000x1000",
                 "move 0 510,500 1000x1000",
                 // Android canceled the injected stream when the phone screen was touched. The
-                // rebase ends the stale gesture at the same point and starts a fresh one.
+                // rebase ends the stale gesture where it stopped and starts a fresh one at the
+                // camera centre; the next MOVE carries the same delta, so the view does not jump.
                 "up 0 510,500 1000x1000",
-                "down 0 510,500 1000x1000",
-                "move 0 515,500 1000x1000",
-                "up 0 515,500 1000x1000",
+                "down 0 500,500 1000x1000",
+                "move 0 505,500 1000x1000",
+                "up 0 505,500 1000x1000",
             },
             sink.Events);
     }

@@ -10,10 +10,10 @@ namespace Joruvo.App.Interop;
 /// <para>
 /// WPF/legacy <c>WM_KEYDOWN</c> messages are rewritten or swallowed by TSF/IMM32 IMEs before the
 /// application sees them: a Chinese/Japanese/Korean IME can turn WASD into <c>Key.ImeProcessed</c>
-/// (or consume the key entirely), which leaves a game keymap with missing triggers and stuck keys.
+/// (or consume the key entirely), which leaves an active keymap with missing triggers and stuck keys.
 /// Raw Input is produced from the keyboard driver before IME composition, so the physical key is
 /// always available. Registration uses <c>RIDEV_INPUTSINK</c>; the owner filters reports to the
-/// foreground mirror window and only injects while game-mode keyboard capture is active.
+/// foreground mirror window and only injects while keymap keyboard capture is active.
 /// </para>
 /// </summary>
 internal sealed class RawKeyboardInput : IDisposable

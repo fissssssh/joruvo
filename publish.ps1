@@ -9,16 +9,22 @@
   Any of these that are omitted are downloaded automatically on the user's first run, so an
   "online" release can be produced without them.
 
+  -Version overrides the version stamped into the binary. The release workflows use it for nightly
+  builds; the numeric part becomes the assembly/file version and the full string is kept as the
+  informational version and in the zip name.
+
 .EXAMPLE
   powershell -File .\publish.ps1
   powershell -File .\publish.ps1 -Configuration Debug -FrameworkDependent -NoZip
+  powershell -File .\publish.ps1 -Version 0.7.2-nightly.20261208.42
 #>
 [CmdletBinding()]
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
     [switch]$FrameworkDependent,
-    [switch]$NoZip
+    [switch]$NoZip,
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +32,30 @@ $root = $PSScriptRoot
 $appProject = Join-Path $root "src\Joruvo.App\Joruvo.App.csproj"
 $out = Join-Path $root "dist\Joruvo"
 $dist = Join-Path $root "dist"
+
+# Optional version override: the assembly and file versions must stay numeric (four parts within
+# 0-65534), while the informational version keeps the suffix.
+$versionArgs = @()
+if ($Version) {
+    $numericMatch = [regex]::Match($Version, '^v?(?<numeric>\d+\.\d+\.\d+(?:\.\d+)?)(?:[-+].*)?$')
+    if (-not $numericMatch.Success) {
+        throw "Version must start with major.minor.patch: $Version"
+    }
+
+    $numeric = $numericMatch.Groups['numeric'].Value
+    $numbers = $numeric.Split('.')
+    while ($numbers.Count -lt 4) {
+        $numbers += '0'
+    }
+
+    $assemblyVersion = ($numbers | ForEach-Object { [Math]::Min([int]$_, 65534) }) -join '.'
+    $versionArgs = @(
+        "-p:Version=$numeric",
+        "-p:AssemblyVersion=$assemblyVersion",
+        "-p:FileVersion=$assemblyVersion",
+        "-p:InformationalVersion=$Version"
+    )
+}
 
 if (-not (Test-Path -LiteralPath $appProject)) {
     throw "App project not found: $appProject"
@@ -54,7 +84,7 @@ $publishArgs = @(
     "-p:PublishTrimmed=false",
     "-p:DebugType=None",
     "-o", $out
-)
+) + $versionArgs
 
 Write-Host "dotnet $($publishArgs -join ' ')" -ForegroundColor Cyan
 & dotnet @publishArgs
@@ -130,13 +160,13 @@ if (-not (Test-Path -LiteralPath $keymaps)) {
     Copy-Item -Path (Join-Path $root "keymaps\*.json") -Destination $keymaps -Force
 }
 
-$version = (Get-Item (Join-Path $out "Joruvo.exe")).VersionInfo.FileVersion
-if (-not $version) { $version = "0.7.1" }
+$publishedVersion = if ($Version) { $Version } else { (Get-Item (Join-Path $out "Joruvo.exe")).VersionInfo.FileVersion }
+if (-not $publishedVersion) { $publishedVersion = "0.7.2" }
 $sizeMb = [Math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
-Write-Host "Published Joruvo $version ($sizeMb MB) -> $out" -ForegroundColor Green
+Write-Host "Published Joruvo $publishedVersion ($sizeMb MB) -> $out" -ForegroundColor Green
 
 if (-not $NoZip) {
-    $zip = Join-Path $dist ("Joruvo-{0}-{1}.zip" -f $version, $Runtime)
+    $zip = Join-Path $dist ("Joruvo-{0}-{1}.zip" -f $publishedVersion, $Runtime)
     if (Test-Path -LiteralPath $zip) {
         Remove-Item -LiteralPath $zip -Force
     }

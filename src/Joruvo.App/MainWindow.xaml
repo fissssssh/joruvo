@@ -58,6 +58,36 @@
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <Style x:Key="RailIcon" TargetType="Path">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{StaticResource TextBrush}" />
+            <Setter Property="StrokeThickness" Value="1.8" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Fill" Value="Transparent" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="MinWidth" Value="40" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="250" />
+        </Style>
+        <Style x:Key="RailDivider" TargetType="Border">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="#33505F73" />
+            <Setter Property="Margin" Value="6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="RootGrid" Background="#FF05080C">
@@ -477,6 +507,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="0" Margin="0,0,0,7"><TextBlock Text="F1" Style="{StaticResource HelpKeyText}" /></Border>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="帮助" Style="{StaticResource HelpAction}" />
@@ -485,7 +516,9 @@
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="2" Margin="0,0,0,7"><TextBlock Text="F3" Style="{StaticResource HelpKeyText}" /></Border>
                                 <TextBlock Grid.Row="2" Grid.Column="1" Text="设置" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="3" Margin="0,0,0,7"><TextBlock Text="F11" Style="{StaticResource HelpKeyText}" /></Border>
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="无边框全屏；Esc 优先退出全屏" Style="{StaticResource HelpAction}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="无边框全屏；Esc 退出全屏（先关闭帮助 / 日志）" Style="{StaticResource HelpAction}" />
+                                <Border Style="{StaticResource HelpKey}" Grid.Row="4" Margin="0,0,0,7"><TextBlock Text="Alt+F4" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="关闭投屏窗口" Style="{StaticResource HelpAction}" />
                             </Grid>
 
                             <Border Style="{StaticResource Divider}" Margin="0,14,0,14" />
@@ -504,7 +537,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="0" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+T" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="设备工具栏；全屏时鼠标移到顶部也会出现" Style="{StaticResource HelpAction}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="设备工具栏（图标栏 + 更多）；全屏时鼠标移到顶部也会出现" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="1" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+E" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="在投屏画面上编辑键位（拖动 / 缩放 / 右键菜单）" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="2" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+V" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
@@ -512,13 +545,13 @@
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="3" Margin="0,0,0,7"><TextBlock Text="Ctrl+V" Style="{StaticResource HelpKeyText}" /></Border>
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="把本机剪贴板粘贴到设备" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="4" Margin="0,0,0,7"><TextBlock Text="Alt+H" Style="{StaticResource HelpKeyText}" /></Border>
-                                <TextBlock Grid.Row="4" Grid.Column="1" Text="显示 / 隐藏 HUD；Esc 返回设备管理器或关闭窗口" Style="{StaticResource HelpAction}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="显示 / 隐藏 HUD" Style="{StaticResource HelpAction}" />
                             </Grid>
 
                             <Border Style="{StaticResource Divider}" Margin="0,14,0,14" />
 
                             <TextBlock Text="鼠标" Style="{StaticResource Eyebrow}" Foreground="{StaticResource MutedBrush}" />
-                            <TextBlock Text="左键点击 / 长按 / 拖动，滚轮滚动；右键、中键与键盘交给当前键位配置。未启用键位映射时只保留左键与滚轮的原生输入。"
+                            <TextBlock Text="左键点击 / 长按 / 拖动，滚轮滚动。未启用键位映射或未选择配置时进入直控：右键返回、中键主页、X1 多任务、X2 通知栏，键盘按 Android 键码输入；选中键位配置后，右键、中键、侧键与键盘只由该配置处理。"
                                        Style="{StaticResource BodyMuted}"
                                        Margin="0,8,0,0" />
 
@@ -576,7 +609,49 @@
                     Padding="12"
                     MouseEnter="OnControlBarMouseEnter"
                     MouseLeave="OnControlBarMouseLeave">
-                <StackPanel x:Name="ControlBarPanel" MaxWidth="840">
+                <Grid x:Name="ControlBarPanel">
+                    <WrapPanel x:Name="ControlBarRail" Orientation="Horizontal">
+                        <Button Tag="Back" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="返回" AutomationProperties.Name="返回">
+                            <Path Style="{StaticResource RailIcon}" Data="M 15,5 L 8,12 L 15,19" />
+                        </Button>
+                        <Button Tag="Home" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="回到主屏幕" AutomationProperties.Name="主页">
+                            <Path Style="{StaticResource RailIcon}" Data="M 4,11 L 12,4 L 20,11 L 20,20 L 4,20 Z" />
+                        </Button>
+                        <Button Tag="Recents" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="打开最近任务" AutomationProperties.Name="最近任务">
+                            <Path Style="{StaticResource RailIcon}" Data="M 8,4 L 20,4 L 20,16 M 4,8 L 16,8 L 16,20 L 4,20 Z" />
+                        </Button>
+
+                        <Border Style="{StaticResource RailDivider}" />
+
+                        <Button Tag="VolumeDown" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="设备音量 −" AutomationProperties.Name="音量减">
+                            <Path Style="{StaticResource RailIcon}" Data="M 4,9 L 8,9 L 12,5 L 12,19 L 8,15 L 4,15 Z M 16,12 L 21,12" />
+                        </Button>
+                        <Button Tag="VolumeUp" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="设备音量 +" AutomationProperties.Name="音量加">
+                            <Path Style="{StaticResource RailIcon}" Data="M 4,9 L 8,9 L 12,5 L 12,19 L 8,15 L 4,15 Z M 16,12 L 21,12 M 18.5,9.5 L 18.5,14.5" />
+                        </Button>
+                        <Button Tag="Power" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="电源键" AutomationProperties.Name="电源">
+                            <Path Style="{StaticResource RailIcon}" Data="M 12,3 L 12,11 M 6.5,6 A 8,8 0 1 0 17.5,6" />
+                        </Button>
+                        <Button Tag="Rotate" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="旋转画面" AutomationProperties.Name="旋转">
+                            <Path Style="{StaticResource RailIcon}" Data="M 12,4 A 8,8 0 1 1 4,12 M 4,12 L 4,7 M 4,12 L 9,12" />
+                        </Button>
+
+                        <Border Style="{StaticResource RailDivider}" />
+
+                        <Button Tag="More" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                                ToolTip="更多操作（粘贴、发送文本、键位）" AutomationProperties.Name="更多">
+                            <Path Style="{StaticResource RailIcon}" Data="M 5,8 L 19,8 M 5,12 L 19,12 M 5,16 L 19,16" />
+                        </Button>
+                    </WrapPanel>
+
+                    <StackPanel x:Name="ControlBarMore" Visibility="Collapsed" MaxWidth="840">
                     <Grid>
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="5" Height="5" Fill="{StaticResource LiveBrush}" VerticalAlignment="Center" />
@@ -585,11 +660,16 @@
                                        FontWeight="SemiBold"
                                        Margin="7,0,0,0" />
                         </StackPanel>
-                        <TextBlock x:Name="ControlBarHint"
-                                   Text="Ctrl+Shift+T 显示 / 隐藏 · 全屏时移到顶部也会出现"
-                                   Style="{StaticResource Caption}"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock x:Name="ControlBarHint"
+                                       Text="Ctrl+Shift+T 显示 / 隐藏 · 全屏时移到顶部也会出现"
+                                       Style="{StaticResource Caption}"
+                                       VerticalAlignment="Center" />
+                            <Button Tag="Less" Content="图标栏" Click="OnControlBarClick" Focusable="False"
+                                    Style="{StaticResource GhostButton}" Height="24" Padding="8,0" FontSize="11"
+                                    Margin="10,0,0,0" ToolTip="收起为图标栏"
+                                    AutomationProperties.Name="收起为图标栏" />
+                        </StackPanel>
                     </Grid>
 
                     <Border Style="{StaticResource Divider}" Margin="0,8,0,4" />
@@ -679,7 +759,8 @@
                                     Style="{StaticResource GhostButton}" Height="30" FontSize="11.5" Padding="11,0" Margin="0,0,5,0" />
                         </WrapPanel>
                     </Grid>
-                </StackPanel>
+                    </StackPanel>
+                </Grid>
             </Border>
         </Popup>
     </Grid>

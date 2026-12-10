@@ -9,7 +9,7 @@ public enum KeymapOverlayKind
     /// <summary>A virtual joystick: anchor point plus a radius circle.</summary>
     Joystick,
 
-    /// <summary>The mouse-look circle (recenter/clamp circle) from the profile.</summary>
+    /// <summary>The camera-look circle (recenter/clamp circle) from the FPS button.</summary>
     Look,
 
     /// <summary>A swipe path from <see cref="KeymapOverlayItem.At"/> to <see cref="KeymapOverlayItem.To"/>.</summary>
@@ -71,7 +71,7 @@ public static class KeymapOverlayBuilder
             {
                 var caption = owner is not null
                     ? KeymapKeyCaption.ForCompiledBinding(owner)
-                    : MouseLookCaption(profile);
+                    : "视角";
                 items.Add(new KeymapOverlayItem(
                     "视角",
                     KeymapOverlayKind.Look,
@@ -141,32 +141,5 @@ public static class KeymapOverlayBuilder
         }
 
         return items;
-    }
-
-    /// <summary>Mouse button caption for a <c>mouse.*.type=mouseLook</c> block.</summary>
-    private static string MouseLookCaption(CompiledProfile profile)
-    {
-        var mouse = profile.Mouse;
-        if (ReferenceEquals(mouse.Right?.Look, profile.Look))
-        {
-            return "M2";
-        }
-
-        if (ReferenceEquals(mouse.Left?.Look, profile.Look))
-        {
-            return "M1";
-        }
-
-        if (ReferenceEquals(mouse.Middle?.Look, profile.Look))
-        {
-            return "M3";
-        }
-
-        if (ReferenceEquals(mouse.X1?.Look, profile.Look))
-        {
-            return "M4";
-        }
-
-        return ReferenceEquals(mouse.X2?.Look, profile.Look) ? "M5" : "视角";
     }
 }

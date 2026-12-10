@@ -4,20 +4,7 @@
   "match": { "package": "com.example.app" },
   "priority": 10,
   "canvas": { "mode": "normalized", "orientation": "landscape" },
-  "switchKey": "F12",
-  "description": "基础示例：鼠标映射、相对视角、点按/按住/连点、滑动、宏与 when 条件。坐标按 16:9 画面估算，请按实际界面微调。",
-  "mouse": {
-    "left": {
-      "type": "tap",
-      "at": [0.88, 0.72],
-      "duration": 40,
-      "hold": true
-    },
-    "wheel": {
-      "type": "wheel",
-      "dy": -1.0
-    }
-  },
+  "description": "基础示例：相对视角、点按/按住/连点、滑动、宏与 when 条件。坐标按 16:9 画面估算，请按实际界面微调。",
   "bindings": [
     {
       "key": "F8",
@@ -37,7 +24,7 @@
     { "key": "KeyD", "type": "swipe", "from": [0.12, 0.78], "to": [0.20, 0.78], "duration": 100, "hold": true },
 
     { "key": "Space", "type": "tap", "at": [0.91, 0.82], "duration": 50 },
-    { "key": "KeyC", "type": "longPress", "at": [0.83, 0.88], "duration": 650 },
+    { "key": "KeyC", "type": "tap", "at": [0.83, 0.88], "duration": 650 },
     { "key": "KeyR", "type": "tap", "at": [0.80, 0.78], "duration": 80 },
     { "key": "KeyQ", "type": "tap", "at": [0.70, 0.30], "duration": 50 },
     { "key": "KeyE", "type": "tap", "at": [0.70, 0.20], "duration": 50 },
@@ -55,7 +42,7 @@
       "steps": [
         { "type": "tap", "at": [0.78, 0.35], "duration": 60 },
         { "wait": 120 },
-        { "type": "longPress", "at": [0.72, 0.42], "duration": 650 }
+        { "type": "tap", "at": [0.72, 0.42], "duration": 650 }
       ]
     },
 

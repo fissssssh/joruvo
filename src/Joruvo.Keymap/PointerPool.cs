@@ -2,7 +2,7 @@ namespace Joruvo.Keymap;
 
 /// <summary>
 /// Allocates scrcpy touch pointer ids 0–9 for keymap actions. One pointer may be reserved for the
-/// mouse-look finger; actions can request an explicit id or let the pool pick the lowest free one.
+/// camera finger; actions can request an explicit id or let the pool pick the lowest free one.
 /// </summary>
 public sealed class PointerPool
 {
@@ -19,7 +19,7 @@ public sealed class PointerPool
         }
     }
 
-    /// <summary>The reserved pointer, or -1 when the profile has no mouse look.</summary>
+    /// <summary>The reserved pointer, or -1 when the profile has no camera finger.</summary>
     public int Reserved { get; } = -1;
 
     /// <summary>Number of action pointers currently allocated (the reserved look pointer is excluded).</summary>

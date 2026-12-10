@@ -27,9 +27,6 @@ public sealed class KeymapProfile
 
     public KeymapCanvas? Canvas { get; set; }
 
-    /// <summary>Optional key that toggles the whole keymap layer on/off (for example "F12").</summary>
-    public string? SwitchKey { get; set; }
-
     public string? Description { get; set; }
 
     /// <summary>
@@ -46,9 +43,6 @@ public sealed class KeymapProfile
     /// </summary>
     public int RandomOffsetPixels { get; set; } = 4;
 
-    /// <summary>Mouse button / wheel behaviour, keyed by left, right, middle, x1, x2 or wheel.</summary>
-    public Dictionary<string, KeymapMouseBinding>? Mouse { get; set; }
-
     public List<KeymapBinding>? Bindings { get; set; }
 }
 
@@ -57,9 +51,6 @@ public sealed class KeymapMatch
 {
     /// <summary>Exact Android package name, for example com.example.app.</summary>
     public string? Package { get; set; }
-
-    /// <summary>Optional activity suffix (unused by the current selector, kept for future profiles).</summary>
-    public string? Activity { get; set; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -74,60 +65,6 @@ public sealed class KeymapCanvas
     public int Width { get; set; }
 
     public int Height { get; set; }
-}
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed class KeymapMouseBinding
-{
-    /// <summary>tap, longPress, key, mouseLook, wheel or none.</summary>
-    public string? Type { get; set; }
-
-    /// <summary>Mouse-look multiplier (1.0 = one frame pixel per raw count). Null uses the global setting.</summary>
-    public double? Sensitivity { get; set; }
-
-    public bool? InvertY { get; set; }
-
-    /// <summary>Explicit touch pointer for mouse look (0-9); defaults to 0 and is reserved from the pool.</summary>
-    public int? Pointer { get; set; }
-
-    /// <summary>Mouse-look circle centre in canvas coordinates; defaults to 0.5/0.5.</summary>
-    [JsonConverter(typeof(KeymapPointConverter))]
-    public double[]? Center { get; set; }
-
-    /// <summary>Mouse-look circle radius in canvas coordinates; defaults to 0.20/0.26.</summary>
-    [JsonConverter(typeof(KeymapPointConverter))]
-    public double[]? Radius { get; set; }
-
-    /// <summary>recenter (default), clamp or unbounded.</summary>
-    public string? Mode { get; set; }
-
-    [JsonConverter(typeof(KeymapPointConverter))]
-    public double[]? At { get; set; }
-
-    public int? Duration { get; set; }
-
-    public bool? Hold { get; set; }
-
-    /// <summary>Android key name for a key mouse binding (for example BACK).</summary>
-    public string? Key { get; set; }
-
-    /// <summary>Android key name or numeric code, alternative to Key.</summary>
-    [JsonPropertyName("keycode")]
-    public JsonElement? AndroidKey { get; set; }
-
-    /// <summary>tap (default), down or up for a key mouse binding.</summary>
-    [JsonPropertyName("action")]
-    public string? KeyAction { get; set; }
-
-    public double? Dx { get; set; }
-
-    public double? Dy { get; set; }
-
-    public string? Text { get; set; }
-
-    public bool? Paste { get; set; }
-
-    public string? Description { get; set; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -164,10 +101,17 @@ public sealed class KeymapBinding
     public string? BoostKey { get; set; }
 
     /// <summary>
-    /// Joystick movement smoothing time in milliseconds (0 = immediate). With <c>randomOffset</c>
-    /// enabled the transition time and its curved path vary slightly per direction change.
+    /// Joystick movement smoothing time in milliseconds (0 = automatic when <c>randomOffset</c> is
+    /// enabled, otherwise immediate). It scales how quickly the virtual finger reaches the target.
     /// </summary>
     public int? Smoothing { get; set; }
+
+    /// <summary>
+    /// Joystick radial jitter (default true). Every press reaches a slightly shorter distance, so a
+    /// full deflection is never bit-identical between presses. Disable it when the target app maps
+    /// the stick distance to movement speed and a short push would turn a run into a walk.
+    /// </summary>
+    public bool? StrengthJitter { get; set; }
 
     /// <summary>Host cursor position (normalized) after leaving FPS mode; for tapToggle/fps.</summary>
     [JsonConverter(typeof(KeymapPointConverter))]
@@ -189,9 +133,9 @@ public sealed class KeymapBinding
     public bool? InvertY { get; set; }
 
     /// <summary>
-    /// Action type: tap, longPress, doubleTap, multiTap, swipe, joystick, fire, lookPad, fps,
-    /// tapToggle, wheel or macro. <c>key</c>/<c>text</c> remain accepted for macro steps and
-    /// mouse mappings.
+    /// Action type: tap, doubleTap, multiTap, swipe, joystick, fire, lookPad, fps, tapToggle,
+    /// wheel or macro. <c>key</c>/<c>text</c> remain accepted for macro steps and mouse mappings;
+    /// <c>longPress</c> is read as a tap with a long default duration.
     /// </summary>
     public string? Type { get; set; }
 

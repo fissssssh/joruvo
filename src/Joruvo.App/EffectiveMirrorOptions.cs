@@ -83,8 +83,8 @@ public sealed record EffectiveMirrorOptions(
         merged.ShowKeymapHud = mirror.ShowKeymapHud;
         merged.ShowKeymapOverlay = options.KeymapOverlay ?? mirror.ShowKeymapOverlay;
 
-        // Fullscreen defaults to on for a device session (gaming presentation). Offline playback and
-        // automation stay windowed unless --fullscreen is passed explicitly.
+        // Fullscreen is opt-in: a device session follows the saved preference (default off), and
+        // offline playback also stays windowed unless --fullscreen is passed explicitly.
         merged.StartFullscreen = options.Fullscreen ??
             (options.File is not null ? false : mirror.StartFullscreen);
         merged.Normalize();

@@ -83,7 +83,7 @@ internal static class KeymapTestKit
         return result.Compiled!;
     }
 
-    public static CompiledProfile CompileBindings(string bindings, string mouse = "{}", string extra = "")
+    public static CompiledProfile CompileBindings(string bindings, string extra = "")
     {
         var json = $$"""
         {
@@ -91,7 +91,6 @@ internal static class KeymapTestKit
           "name": "测试",
           "canvas": { "mode": "normalized" },
           "randomOffset": false,
-          "mouse": {{mouse}},
           "bindings": {{bindings}}
           {{extra}}
         }
@@ -121,26 +120,9 @@ internal static class KeymapSamples
       "match": { "package": "com.tencent.tmgp.pubgmhd" },
       "priority": 10,
       "canvas": { "mode": "normalized", "orientation": "landscape" },
-      "switchKey": "F12",
       "description": "坐标基于 16:9 默认 HUD，仅作起点。",
-      "mouse": {
-        "right": {
-          "type": "mouseLook",
-          "sensitivity": 1.0,
-          "invertY": false,
-          "pointer": 0,
-          "center": [0.50, 0.50],
-          "radius": [0.20, 0.26],
-          "mode": "Recenter"
-        },
-        "left": {
-          "type": "tap",
-          "at": [0.88, 0.72],
-          "duration": 40,
-          "hold": true
-        }
-      },
       "bindings": [
+        { "key": "F8", "type": "fps", "at": [0.50, 0.50], "radius": [0.20, 0.26], "cursorAt": [0.50, 0.50] },
         { "key": "W", "type": "swipe", "from": [0.12, 0.78], "to": [0.12, 0.66], "duration": 100, "hold": true },
         { "key": "Space", "type": "tap", "at": [0.91, 0.82], "duration": 50 },
         { "key": "R", "type": "tap", "at": [0.72, 0.88], "duration": 40, "repeat": true, "interval": 80 },

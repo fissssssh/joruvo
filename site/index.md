@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Joruvo
   text: Android 投屏与键位映射
-  tagline: 为 Windows 打造。低延迟硬解、12 种映射按钮、投屏内编辑器；不需要 root，不在手机安装任何应用。
+  tagline: 为 Windows 打造。低延迟硬解、11 种映射按钮、投屏内编辑器；不需要 root，不在手机安装任何应用。
   image:
     src: /logo.svg
     alt: Joruvo
@@ -23,7 +23,7 @@ features:
   - title: 低延迟视频
     details: H.264 / H.265 / AV1，D3D11VA 硬解，交换链直出。无黑边窗口，自动适配旋转与 DPI。
   - title: 键位映射
-    details: 把键盘鼠标映射成触摸、摇杆、视角与组合动作。12 种按钮类型，JSON 配置，改完约 300 ms 热加载。
+    details: 把键盘鼠标映射成触摸、摇杆、视角与组合动作。11 种按钮类型，JSON 配置，改完约 300 ms 热加载。
   - title: 投屏内编辑
     details: 按 Ctrl+Shift+E 直接在画面上拖动、缩放、录制按键，不用切出去改 JSON。
   - title: 音频转发

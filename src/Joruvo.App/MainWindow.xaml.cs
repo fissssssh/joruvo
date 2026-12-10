@@ -46,12 +46,12 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Single help line at the bottom of the mirror (M6.10/M6.11). Only shortcuts that are actually
-    /// used day to day: help/log/settings/fullscreen, text input, toolbar, the keymap editor and Esc.
+    /// used day to day: help/log/settings/fullscreen, text input, toolbar and the keymap editor.
     /// Alt+H is the only remaining HUD shortcut; Alt+M/S, single-key H/M/S and Ctrl+Shift+O were
     /// removed, and "right-button look" is no longer part of the app-level input fallback.
     /// </summary>
     private const string ShortcutHint =
-        "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+T 工具栏 · Ctrl+Shift+V 发送文本 · Esc 返回";
+        "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+T 工具栏 · Ctrl+Shift+V 发送文本";
 
     private readonly AppOptions _options;
     private readonly AppSettings _settings;
@@ -106,6 +106,7 @@ public partial class MainWindow : Window
 
     // Input/toolbar state (M4).
     private bool _controlBarVisible;
+    private bool _controlBarRailView = true;
     private DispatcherTimer? _controlBarHideTimer;
     private bool _clipboardListenerRegistered;
     private long _lastControlQueued;
@@ -575,7 +576,7 @@ public partial class MainWindow : Window
                 break;
             case MirrorConnectionPhase.WaitingForDevice:
                 DetachInput();
-                SetLoading("设备已断开", status.Message + "。保持窗口打开即可自动恢复，按 Esc 退出。");
+                SetLoading("设备已断开", status.Message + "。保持窗口打开即可自动恢复；按 Alt+F4 关闭窗口。");
                 ShowToast(status.Message, 4);
                 break;
             case MirrorConnectionPhase.Streaming:
@@ -713,6 +714,10 @@ public partial class MainWindow : Window
         UpdateHudLayout();
         UpdateKeymapEditorLayout();
         RefreshKeymapOverlayVisuals();
+        if (_controlBarVisible)
+        {
+            PositionControlBar();
+        }
     }
 
     private void OnWindowLocationChanged(object? sender, EventArgs e)
@@ -949,12 +954,19 @@ public partial class MainWindow : Window
             return true;
         }
 
+        var alt = ((modifiers ?? Keyboard.Modifiers) & ModifierKeys.Alt) != 0;
+        if (key == Key.F4 && alt)
+        {
+            // Alt+F4 is the documented way to close the mirror window. Leave it to the system even
+            // while the keymap layer (or Raw Input) would otherwise consume the keyboard.
+            return true;
+        }
+
         if (control && shift && (key == Key.V || key == Key.T || key == Key.E))
         {
             return true;
         }
 
-        var alt = ((modifiers ?? Keyboard.Modifiers) & ModifierKeys.Alt) != 0;
         if (alt && (key == Key.H ||
                     key == Key.OemOpenBrackets || key == Key.OemCloseBrackets))
         {
@@ -968,6 +980,13 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            // The Popup content is logically parented to this window, so its clicks tunnel here
+            // first. They belong to the toolbar, not to the device.
+            return;
+        }
+
         if (_keymapEditing)
         {
             if (KeymapEditLayer.TryCaptureMouse(e))
@@ -997,6 +1016,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            return;
+        }
+
         if (_keymapEditing)
         {
             return;
@@ -1019,6 +1043,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            return;
+        }
+
         if (_keymapEditing)
         {
             return;
@@ -1043,6 +1072,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if (IsControlBarEvent(e.OriginalSource))
+        {
+            return;
+        }
+
         if (_keymapEditing || !CanInjectInput)
         {
             return;
@@ -1106,12 +1140,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        // The first look of a session is a good moment to remind the user how to stop it.
-        if (_isFullscreen)
+        // Entering the profile's FPS look is a good moment to name the way out. The profile decides
+        // whether the trigger toggles FPS or ends it on release; the mirror itself no longer owns a
+        // look source, so a right-button hint would be wrong.
+        if (!_isFullscreen || !_input.IsFpsMode)
         {
-            _hudNotice = "鼠标视角：松开右键停止";
-            _hudNoticeTimestamp = Stopwatch.GetTimestamp();
+            return;
         }
+
+        _hudNotice = _input.IsFpsHold
+            ? "FPS 视角：松开触发键退出"
+            : "FPS 视角：再按一次触发键退出";
+        _hudNoticeTimestamp = Stopwatch.GetTimestamp();
     }
 
     private static PointerButton? ToPointerButton(MouseButton button)
@@ -1146,15 +1186,49 @@ public partial class MainWindow : Window
             return;
         }
 
-        ControlBarPanel.MaxWidth = Math.Max(240, Math.Min(840, RootGrid.ActualWidth - 20));
+        SetControlBarView(rail: true);
         ControlBar.IsOpen = true;
         _controlBarVisible = true;
+        PositionControlBar();
+        StartControlBarHideTimer(3.5);
+    }
+
+    /// <summary>
+    /// Switches between the compact icon rail (default) and the grouped command panel opened by
+    /// "更多". Both views share the same Popup, so switching re-centers it for the new width.
+    /// </summary>
+    private void SetControlBarView(bool rail)
+    {
+        var changed = _controlBarRailView != rail;
+        _controlBarRailView = rail;
+        ControlBarRail.Visibility = rail ? Visibility.Visible : Visibility.Collapsed;
+        ControlBarMore.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
+        if (changed && ControlBar.IsOpen)
+        {
+            PositionControlBar();
+        }
+    }
+
+    /// <summary>
+    /// Sizes the two toolbar views for the current window width and centers the Popup on the video.
+    /// The rail wraps into a second row in a narrow window instead of running off the screen.
+    /// </summary>
+    private void PositionControlBar()
+    {
+        if (RootGrid.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        ControlBarRail.MaxWidth = Math.Max(200, Math.Min(400, RootGrid.ActualWidth - 24));
+        ControlBarMore.MaxWidth = Math.Max(240, Math.Min(840, RootGrid.ActualWidth - 20));
+        ControlBarHint.Visibility = RootGrid.ActualWidth >= 520 ? Visibility.Visible : Visibility.Collapsed;
+
         ControlBarCard.UpdateLayout();
         ControlBarPanel.UpdateLayout();
-        var width = ControlBarPanel.ActualWidth;
+        var width = ControlBarCard.ActualWidth;
         ControlBar.HorizontalOffset = Math.Max(8, (RootGrid.ActualWidth - width) / 2);
         ControlBar.VerticalOffset = _isFullscreen ? 10 : 36;
-        StartControlBarHideTimer(3.5);
     }
 
     private void HideControlBar()
@@ -1167,7 +1241,18 @@ public partial class MainWindow : Window
 
         ControlBar.IsOpen = false;
         _controlBarVisible = false;
+        _controlBarRailView = true;
+        ControlBarRail.Visibility = Visibility.Visible;
+        ControlBarMore.Visibility = Visibility.Collapsed;
     }
+
+    /// <summary>
+    /// True when a preview mouse event came from the toolbar Popup. Its content is logically
+    /// parented to the window, so those events would otherwise be injected into the device before
+    /// the button can handle them.
+    /// </summary>
+    private bool IsControlBarEvent(object? source) =>
+        ControlBarCard is not null && ControlBarEventFilter.IsWithin(ControlBarCard, source);
 
     private void StartControlBarHideTimer(double seconds)
     {
@@ -1276,6 +1361,14 @@ public partial class MainWindow : Window
                 break;
             case "KeymapEditor":
                 ToggleKeymapEditMode();
+                break;
+            case "More":
+                SetControlBarView(rail: false);
+                StartControlBarHideTimer(3.5);
+                break;
+            case "Less":
+                SetControlBarView(rail: true);
+                StartControlBarHideTimer(3.5);
                 break;
             case "Close":
                 HideControlBar();
@@ -2637,11 +2730,9 @@ public partial class MainWindow : Window
                 {
                     ExitFullscreen();
                 }
-                else
-                {
-                    Close();
-                }
 
+                // Esc never closes the mirror window: it only dismisses the overlays above and
+                // leaves fullscreen. Close the window with Alt+F4 or the title bar instead.
                 e.Handled = true;
                 break;
             case Key.F1:

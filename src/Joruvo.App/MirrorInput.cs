@@ -104,6 +104,15 @@ internal sealed class MirrorInput : IDisposable
 
     public bool IsLooking => _keymap?.IsLooking ?? false;
 
+    /// <summary>True while the active profile is in its FPS look mode.</summary>
+    public bool IsFpsMode => _keymap?.IsFpsMode ?? false;
+
+    /// <summary>
+    /// True when the FPS look was entered by a hold FPS binding: the profile ends it when the
+    /// trigger is released, while a toggle FPS waits for the trigger to be pressed again.
+    /// </summary>
+    public bool IsFpsHold => _keymap?.IsFpsHoldMode ?? false;
+
     /// <summary>
     /// Raw mouse reports and injected look MOVEs since the previous call. Used by the 5 s stats
     /// line so the effective look rate can be compared with the device report rate.
@@ -1121,15 +1130,6 @@ internal sealed class MirrorInput : IDisposable
         if (delta == 0 || !TryMap(point, out var x, out var y, out _))
         {
             return false;
-        }
-
-        if (_keymap is not null)
-        {
-            _keymap.SetModifiers(CurrentModifiers());
-            if (_keymap.Wheel(delta / 120.0, x, y))
-            {
-                return true;
-            }
         }
 
         return _router!.Wheel(delta / 120.0, x, y);

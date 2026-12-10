@@ -56,6 +56,7 @@ public partial class KeymapEditLayer : UserControl
     private bool _dirty;
     private bool _opened;
     private bool _updatingInspector;
+    private bool _syncingRandomOffset;
     private bool _autoLayoutApplied;
     private bool _capturingKey;
     private bool _suppressKeyBoxTextInput;
@@ -180,6 +181,11 @@ public partial class KeymapEditLayer : UserControl
         _profile = CloneProfile(profile);
         _bindings.Clear();
         _bindings.AddRange(_profile.Bindings ?? []);
+        foreach (var binding in _bindings)
+        {
+            NormalizeRetiredType(binding);
+        }
+
         _profile.Bindings = _bindings;
         ResetTypeOptions();
         _selected = _bindings.FirstOrDefault();
@@ -485,7 +491,7 @@ public partial class KeymapEditLayer : UserControl
             HoldDurationBox,
             RadiusXBox, RadiusYBox, JoystickRadiusBox, StrengthBox,
             BoxWBox, BoxHBox,
-            DurationBox, IntervalBox, PointerBox, SensitivityBox,
+            DurationBox, IntervalBox, CountBox, DxBox, DyBox, PointerBox, SensitivityBox,
         ];
         foreach (var box in boxes)
         {
@@ -542,7 +548,6 @@ public partial class KeymapEditLayer : UserControl
         _markers.Clear();
 
         DrawEditorGuides(videoRect);
-        DrawLookCircle(videoRect);
         for (var i = 0; i < _bindings.Count; i++)
         {
             var binding = _bindings[i];
@@ -625,50 +630,6 @@ public partial class KeymapEditLayer : UserControl
             StrokeDashArray = [2, 8],
             IsHitTestVisible = false,
         });
-    }
-
-    private void DrawLookCircle(Rect videoRect)
-    {
-        var look = FindEditorLook();
-        if (look is null)
-        {
-            return;
-        }
-
-        var center = KeymapCanvasCoordinates.ToNormalized(_profile, look.Center) ?? new KeymapPoint(0.5, 0.5);
-        var radius = KeymapCanvasCoordinates.ToNormalized(_profile, look.Radius) ?? new KeymapPoint(0.2, 0.26);
-        var point = ToDisplay(center, videoRect);
-        var rx = Math.Max(10, radius.X * videoRect.Width);
-        var ry = Math.Max(10, radius.Y * videoRect.Height);
-
-        AddEllipse(point, rx, ry, LookColor, dashed: true, opacity: 0.95);
-    }
-
-    /// <summary>
-    /// Finds the read-only camera range of a <c>mouse.*.type=mouseLook</c> block. An FPS button
-    /// draws its own range (at/radius) via <see cref="DrawRingMarker"/>, so the mouse-look circle
-    /// is only shown when no FPS button is present.
-    /// </summary>
-    private KeymapMouseBinding? FindEditorLook()
-    {
-        if (_bindings.Any(item => NormalizeEditorType(item.Type) == "fps"))
-        {
-            return null;
-        }
-
-        if (_profile.Mouse is { } mouse)
-        {
-            foreach (var entry in mouse.Values)
-            {
-                if (entry is not null &&
-                    string.Equals(entry.Type?.Trim(), "mouseLook", StringComparison.OrdinalIgnoreCase))
-                {
-                    return entry;
-                }
-            }
-        }
-
-        return null;
     }
 
     private void DrawButtonMarker(KeymapBinding binding, Point center, Rect videoRect)
@@ -2095,7 +2056,7 @@ public partial class KeymapEditLayer : UserControl
 
         var type = NormalizeEditorType(binding.Type);
         _markerRecordItem.Visibility = type == "joystick" ? Visibility.Collapsed : Visibility.Visible;
-        _markerHoldItem.Visibility = type is "tap" or "longpress" or "swipe"
+        _markerHoldItem.Visibility = type is "tap" or "swipe"
             ? Visibility.Visible
             : Visibility.Collapsed;
         _markerHoldItem.IsChecked = binding.Hold == true;
@@ -3002,12 +2963,14 @@ public partial class KeymapEditLayer : UserControl
                 RadiusXBox.Text = RadiusYBox.Text = string.Empty;
                 JoystickRadiusBox.Text = string.Empty;
                 StrengthBox.Text = string.Empty;
+                StrengthJitterToggle.IsChecked = true;
                 BoostKeyBox.Text = string.Empty;
                 SetDirectionBoxes(null);
                 JoystickOptionsPanel.Visibility = Visibility.Collapsed;
                 RadiusRow.Visibility = Visibility.Visible;
                 BoxWBox.Text = BoxHBox.Text = string.Empty;
                 DurationBox.Text = IntervalBox.Text = PointerBox.Text = SensitivityBox.Text = string.Empty;
+                CountBox.Text = DxBox.Text = DyBox.Text = string.Empty;
                 FragmentBox.Text = string.Empty;
                 TriggerConflictText.Visibility = Visibility.Collapsed;
                 TypeHint.Text = string.Empty;
@@ -3019,6 +2982,8 @@ public partial class KeymapEditLayer : UserControl
                 BoxRow.Visibility = Visibility.Collapsed;
                 DurationRow.Visibility = Visibility.Collapsed;
                 IntervalRow.Visibility = Visibility.Collapsed;
+                CountRow.Visibility = Visibility.Collapsed;
+                WheelAmountRow.Visibility = Visibility.Collapsed;
                 PointerRow.Visibility = Visibility.Collapsed;
                 SensitivityRow.Visibility = Visibility.Collapsed;
                 InvertYRow.Visibility = Visibility.Collapsed;
@@ -3063,6 +3028,7 @@ public partial class KeymapEditLayer : UserControl
             {
                 JoystickRadiusBox.Text = Format(GetJoystickRadiusNormalized(model));
                 StrengthBox.Text = FormatNullable(model.Strength ?? 1.0);
+                StrengthJitterToggle.IsChecked = model.StrengthJitter != false;
                 BoostKeyBox.Text = model.BoostKey ?? string.Empty;
                 SetDirectionBoxes(model.Directions);
             }
@@ -3070,6 +3036,7 @@ public partial class KeymapEditLayer : UserControl
             {
                 JoystickRadiusBox.Text = string.Empty;
                 StrengthBox.Text = string.Empty;
+                StrengthJitterToggle.IsChecked = true;
                 BoostKeyBox.Text = string.Empty;
                 SetDirectionBoxes(null);
             }
@@ -3077,6 +3044,9 @@ public partial class KeymapEditLayer : UserControl
             SetPointBoxes(model.Box, BoxWBox, BoxHBox);
             DurationBox.Text = FormatNullable(model.Duration);
             IntervalBox.Text = FormatNullable(model.Interval);
+            CountBox.Text = FormatNullable(model.Count);
+            DxBox.Text = FormatNullable(model.Dx);
+            DyBox.Text = FormatNullable(model.Dy);
             PointerBox.Text = FormatNullable(model.Pointer);
             SensitivityBox.Text = FormatNullable(model.Sensitivity);
             InvertYToggle.IsChecked = model.InvertY == true;
@@ -3258,6 +3228,7 @@ public partial class KeymapEditLayer : UserControl
                 : null;
             var strength = ParseDouble(StrengthBox);
             model.Strength = strength is null ? null : Math.Clamp(strength.Value, 0.1, 2);
+            model.StrengthJitter = StrengthJitterToggle.IsChecked == true ? null : false;
             model.BoostKey = NullIfEmpty(BoostKeyBox.Text);
         }
         else
@@ -3268,6 +3239,7 @@ public partial class KeymapEditLayer : UserControl
             }
 
             model.Strength = null;
+            model.StrengthJitter = null;
             model.BoostKey = null;
         }
 
@@ -3281,10 +3253,13 @@ public partial class KeymapEditLayer : UserControl
             model.Box = null;
         }
 
-        model.Duration = type is "tap" or "longpress" or "doubletap" or "multitap" or "swipe" or "toggletap"
+        model.Duration = type is "tap" or "doubletap" or "multitap" or "swipe" or "toggletap"
             ? ParseInt(DurationBox)
             : null;
         model.Interval = type is "tap" or "doubletap" or "multitap" ? ParseInt(IntervalBox) : null;
+        model.Count = type == "multitap" ? ParseInt(CountBox) : null;
+        model.Dx = type == "wheel" ? ParseDouble(DxBox) : null;
+        model.Dy = type == "wheel" ? ParseDouble(DyBox) : null;
         model.Pointer = ParseInt(PointerBox);
         model.Sensitivity = type is "lookpad" or "fps" ? ParseDouble(SensitivityBox) : null;
         var supportsInvert = type is "lookpad" or "fps";
@@ -3323,7 +3298,7 @@ public partial class KeymapEditLayer : UserControl
         var swipe = normalized == "swipe";
         var lookPad = normalized == "lookpad";
         var fps = normalized == "fps";
-        var hold = normalized is "tap" or "longpress" or "swipe";
+        var hold = normalized is "tap" or "swipe";
         var repeat = normalized == "tap";
 
         JoystickOptionsPanel.Visibility = joystick ? Visibility.Visible : Visibility.Collapsed;
@@ -3335,7 +3310,7 @@ public partial class KeymapEditLayer : UserControl
         // is editable like any other button.
         var position = !(joystick || swipe || normalized == "macro");
         PositionRow.Visibility = position ? Visibility.Visible : Visibility.Collapsed;
-        var box = normalized is "tap" or "longpress" or "doubletap" or "multitap" or
+        var box = normalized is "tap" or "doubletap" or "multitap" or
             "fire" or "toggletap" or "wheel";
         BoxRow.Visibility = box ? Visibility.Visible : Visibility.Collapsed;
         PositionSectionTitle.Visibility = position || box ? Visibility.Visible : Visibility.Collapsed;
@@ -3346,14 +3321,16 @@ public partial class KeymapEditLayer : UserControl
         ToRow.Visibility = swipe ? Visibility.Visible : Visibility.Collapsed;
         HoldDurationRow.Visibility = swipe ? Visibility.Visible : Visibility.Collapsed;
         RadiusRow.Visibility = lookPad || fps ? Visibility.Visible : Visibility.Collapsed;
-        DurationRow.Visibility = normalized is "tap" or "longpress" or "doubletap" or "multitap" or
+        DurationRow.Visibility = normalized is "tap" or "doubletap" or "multitap" or
             "swipe" or "toggletap"
             ? Visibility.Visible
             : Visibility.Collapsed;
         IntervalRow.Visibility = normalized is "tap" or "doubletap" or "multitap"
             ? Visibility.Visible
             : Visibility.Collapsed;
-        PointerRow.Visibility = normalized is "tap" or "longpress" or "doubletap" or "multitap" or
+        CountRow.Visibility = normalized == "multitap" ? Visibility.Visible : Visibility.Collapsed;
+        WheelAmountRow.Visibility = normalized == "wheel" ? Visibility.Visible : Visibility.Collapsed;
+        PointerRow.Visibility = normalized is "tap" or "doubletap" or "multitap" or
             "swipe" or "lookpad" or "fps" or "fire" or "toggletap"
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -3370,6 +3347,8 @@ public partial class KeymapEditLayer : UserControl
         var hasSpecial = joystick || swipe || lookPad || fps || cursorAt || hold || repeat ||
                          DurationRow.Visibility == Visibility.Visible ||
                          IntervalRow.Visibility == Visibility.Visible ||
+                         CountRow.Visibility == Visibility.Visible ||
+                         WheelAmountRow.Visibility == Visibility.Visible ||
                          PointerRow.Visibility == Visibility.Visible;
         SpecialTitle.Visibility = hasSpecial ? Visibility.Visible : Visibility.Collapsed;
 
@@ -3389,7 +3368,27 @@ public partial class KeymapEditLayer : UserControl
     private static string NormalizeEditorType(string? type)
     {
         var value = type?.Trim().ToLowerInvariant() ?? string.Empty;
-        return value == "taptoggle" ? "toggletap" : value;
+        return value switch
+        {
+            "taptoggle" => "toggletap",
+            "longpress" => "tap",
+            _ => value,
+        };
+    }
+
+    /// <summary>
+    /// Rewrites the retired longPress type to a tap so the editor and the saved file only use the
+    /// current types. The configured duration is kept (650 ms is the old implicit default).
+    /// </summary>
+    private static void NormalizeRetiredType(KeymapBinding binding)
+    {
+        if (!string.Equals(binding.Type?.Trim(), "longPress", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        binding.Type = "tap";
+        binding.Duration ??= 650;
     }
 
     private void RefreshFragment()
@@ -3468,6 +3467,7 @@ public partial class KeymapEditLayer : UserControl
         {
             model.Directions = null;
             model.Strength = null;
+            model.StrengthJitter = null;
             model.BoostKey = null;
             model.Smoothing = null;
         }
@@ -3515,7 +3515,7 @@ public partial class KeymapEditLayer : UserControl
 
         // Hold/repeat only make sense for the types that expose those controls; clear stale
         // values when switching to another type so the JSON stays clean.
-        if (type is not ("tap" or "longpress" or "swipe"))
+        if (type is not ("tap" or "swipe"))
         {
             model.Hold = null;
         }
@@ -3523,6 +3523,17 @@ public partial class KeymapEditLayer : UserControl
         if (type != "tap")
         {
             model.Repeat = null;
+        }
+
+        if (type != "multitap")
+        {
+            model.Count = null;
+        }
+
+        if (type != "wheel")
+        {
+            model.Dx = null;
+            model.Dy = null;
         }
 
         if (type is not ("lookpad" or "fps"))
@@ -3564,7 +3575,7 @@ public partial class KeymapEditLayer : UserControl
         }
 
         var normalized = NormalizeEditorType(_selected.Type);
-        if (normalized is not ("tap" or "longpress" or "swipe"))
+        if (normalized is not ("tap" or "swipe"))
         {
             SetStatus(TypeLabel(_selected.Type) + " 不支持“按住”");
             return;
@@ -3660,6 +3671,7 @@ public partial class KeymapEditLayer : UserControl
             return;
         }
 
+        NormalizeRetiredType(parsed);
         _bindings[index] = parsed;
         _profile.Bindings = _bindings;
         _selected = parsed;
@@ -4178,7 +4190,7 @@ public partial class KeymapEditLayer : UserControl
                 break;
         }
 
-        if (type is "tap" or "longpress" or "doubletap" or "multitap" or "fire" or "toggletap" or "lookpad")
+        if (type is "tap" or "doubletap" or "multitap" or "fire" or "toggletap" or "lookpad")
         {
             binding.At ??= [0.5, 0.5];
         }
@@ -4193,7 +4205,6 @@ public partial class KeymapEditLayer : UserControl
     private static List<TypeOption> CreateTypeOptions() =>
     [
         new("tap", "点击 tap"),
-        new("longPress", "长按 longPress"),
         new("doubleTap", "双击 doubleTap"),
         new("multiTap", "连点 multiTap"),
         new("swipe", "滑动 swipe"),
@@ -4209,7 +4220,6 @@ public partial class KeymapEditLayer : UserControl
     private static string TypeLabel(string? type) => NormalizeEditorType(type) switch
     {
         "tap" => "点击",
-        "longpress" => "长按",
         "doubletap" => "双击",
         "multitap" => "连点",
         "swipe" => "滑动",
@@ -4228,18 +4238,17 @@ public partial class KeymapEditLayer : UserControl
     /// <summary>Short explanation shown under the read-only type badge.</summary>
     private static string TypeHintFor(string? type) => NormalizeEditorType(type) switch
     {
-        "tap" => "单击：按下后等待“持续时间”再抬起；右键按钮可切换“按住/连发”。",
-        "longpress" => "长按：按下后等待“持续时间”（默认 650 ms）自动抬起。",
+        "tap" => "单击：按下后等待“持续时间”再抬起；调大持续时间即为长按；右键按钮可切换“按住/连发”。",
         "doubletap" => "双击：按下时完成一次点击，松开后再补一次点击。",
-        "multitap" => "连点：按下后连续点击 count 次（在高级 JSON 中设置，2–10）。",
+        "multitap" => "连点：按下后连续点击“连点次数”次（默认 2），间隔由下方设置。",
         "swipe" => "滑动：从起点滑到终点；“按下停留”大于 0 时先按住再滑。选中后拖动白色起点/终点手柄即可修改目标位置。",
         "joystick" => "摇杆：四个方向键共用一个手指；拖动圆角改半径，方向键在下方设置。",
         "fire" => "开火 + 视角：只在 FPS 模式中生效；按下时额外占用一个开火手指。",
         "lookpad" => "小眼睛：只在 FPS 模式中生效；按住后鼠标相对位移拖动手指，碰到半径边缘会停住（不会抬指）。灵敏度/反转垂直视角只作用于该按钮；圆环只表示 Clamp 范围，编辑时只有键帽本体可选中。",
         "fps" => "FPS：进入/退出视角模式。at 是相机中心，也是按钮位置；radius 是视角范围（默认 recenter）。灵敏度/反转垂直视角只作用于该按钮；拖动键帽移动，拖动手柄缩放；cursorAt 是退出后宿主鼠标位置。",
         "toggletap" => "背包/地图：先点击，再切换 FPS；退出时光标落到 cursorAt。",
-        "wheel" => "滚轮：在 at 位置滚动 dx/dy（高级 JSON 中设置）。",
-        "macro" => "宏：按顺序执行 JSON 步骤（tap/longPress/swipe/key/text/wheel/macro）。",
+        "wheel" => "滚轮：在 at 位置按“滚动量”滚动；dx/dy 留空时取 0 / 1。",
+        "macro" => "宏：按顺序执行 JSON 步骤（tap/swipe/key/text/wheel/macro）。",
         _ => string.Empty,
     };
 
@@ -4265,8 +4274,42 @@ public partial class KeymapEditLayer : UserControl
             : "当前工作副本已写回文件";
         BindingCountText.Text = _bindings.Count.ToString(CultureInfo.InvariantCulture);
         CanvasSizeText.Text = $"{_videoSize.Width}×{_videoSize.Height}";
+        SyncRandomOffsetToggle();
         StatusText.Text = _lastStatus;
         UpdatePanelToggleVisuals();
+    }
+
+    /// <summary>Mirrors the profile-level randomOffset flag without re-entering the toggle handler.</summary>
+    private void SyncRandomOffsetToggle()
+    {
+        if (RandomOffsetToggle is null)
+        {
+            return;
+        }
+
+        _syncingRandomOffset = true;
+        try
+        {
+            RandomOffsetToggle.IsChecked = _profile.RandomOffset;
+        }
+        finally
+        {
+            _syncingRandomOffset = false;
+        }
+    }
+
+    private void OnRandomOffsetToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (_syncingRandomOffset || !_opened)
+        {
+            return;
+        }
+
+        _profile.RandomOffset = RandomOffsetToggle.IsChecked == true;
+        MarkDirty();
+        SetStatus(_profile.RandomOffset
+            ? "已开启拟人随机：触摸落点与时长会轻微浮动"
+            : "已关闭拟人随机：触摸落点与时长固定，便于复现");
     }
 
     private Brush ResourceBrush(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;

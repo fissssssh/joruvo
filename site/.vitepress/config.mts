@@ -28,7 +28,7 @@ const version =
   )?.[1] ?? '0.0.0'
 
 const description =
-  'Windows 上的 Android 投屏与键位映射：低延迟硬解、12 种映射按钮、投屏内编辑器，不需要 root，不在手机安装应用。'
+  'Windows 上的 Android 投屏与键位映射：低延迟硬解、11 种映射按钮、投屏内编辑器，不需要 root，不在手机安装应用。'
 
 export default defineConfig({
   lang: 'zh-CN',

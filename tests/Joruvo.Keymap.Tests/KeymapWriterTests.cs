@@ -9,12 +9,11 @@ public sealed class KeymapWriterTests
           "version": 1,
           "name": "writer sample",
           "canvas": { "mode": "normalized" },
-          "switchKey": "F12",
           "bindings": [
             { "id": "fire", "name": "开火", "key": "F8", "type": "tap", "at": [0.8, 0.7], "duration": 60,
               "box": [0.08, 0.05] },
             { "id": "move", "type": "joystick", "at": [0.15, 0.8], "radius": 0.1,
-              "strength": 0.5, "boostKey": "LeftShift",
+              "strength": 0.5, "boostKey": "LeftShift", "strengthJitter": false,
               "directions": { "up": "KeyW", "down": "KeyS", "left": "KeyA", "right": "KeyD" } }
           ]
         }
@@ -28,10 +27,10 @@ public sealed class KeymapWriterTests
 
         var json = KeymapWriter.Serialize(parsed.Profile!);
         Assert.Contains("\"name\": \"writer sample\"", json);
-        Assert.Contains("\"switchKey\": \"F12\"", json);
         Assert.Contains("\"box\"", json);
         Assert.Contains("\"boostKey\": \"LeftShift\"", json);
         Assert.Contains("\"strength\": 0.5", json);
+        Assert.Contains("\"strengthJitter\": false", json);
         Assert.DoesNotContain("\"Name\"", json);
         Assert.DoesNotContain("\"Version\"", json);
 
@@ -42,6 +41,7 @@ public sealed class KeymapWriterTests
         Assert.Equal(0.15, reloaded.Profile.Bindings[1].At![0], 4);
         Assert.Equal(0.5, reloaded.Profile.Bindings[1].Strength!.Value, 4);
         Assert.Equal("LeftShift", reloaded.Profile.Bindings[1].BoostKey);
+        Assert.False(reloaded.Profile.Bindings[1].StrengthJitter);
         Assert.Equal(0.08, reloaded.Profile.Bindings[0].Box![0], 4);
         Assert.Equal(0.05, reloaded.Profile.Bindings[0].Box![1], 4);
     }

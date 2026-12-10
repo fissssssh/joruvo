@@ -77,8 +77,8 @@ public sealed class MirrorSettings
     /// <summary>Presentation path for the next session: <c>swapchain</c> or <c>d3dimage</c>.</summary>
     public string Renderer { get; set; } = DefaultRenderer;
 
-    /// <summary>Enter borderless fullscreen when the mirror window opens (gaming presentation).</summary>
-    public bool StartFullscreen { get; set; } = true;
+    /// <summary>Enter borderless fullscreen when the mirror window opens (opt-in presentation).</summary>
+    public bool StartFullscreen { get; set; }
 
     /// <summary>Draw the in-video stats HUD (D3D HUD in swap-chain mode, WPF panel otherwise).</summary>
     public bool ShowHud { get; set; } = true;

@@ -718,9 +718,9 @@ internal sealed class SwapChainHud : IDisposable
     }
 
     /// <summary>
-    /// Draws one mapping point as a game-style keycap containing the trigger key (C, M1, M2,
+    /// Draws one mapping point as an on-screen keycap containing the trigger key (C, M1, M2,
     /// WASD, …). Buttons use a squircle while joystick/look markers stay circular, so their role
-    /// is recognisable at a glance over bright game scenes.
+    /// is recognisable at a glance over bright video.
     /// </summary>
     private void DrawKeyCap(
         ID2D1DeviceContext deviceContext,
@@ -745,7 +745,7 @@ internal sealed class SwapChainHud : IDisposable
 
         if (item.Shape == HudOverlayShape.Button)
         {
-            // Squircle keycaps read as "gamepad buttons" and leave more room for text than a
+            // Squircle keycaps read as physical keycaps and leave more room for text than a
             // circle at the same diameter.
             var outer = new DrawingRectangleF(
                 cx - radius - 1.5f * _scale,
@@ -811,7 +811,7 @@ internal sealed class SwapChainHud : IDisposable
         ID2D1SolidColorBrush brush,
         bool dashed)
     {
-        // A dark halo keeps the ring readable over bright game scenes (and stands in for a dashed
+        // A dark halo keeps the ring readable over bright video (and stands in for a dashed
         // style on the look circle, since D2D dashed strokes need an extra stroke-style object).
         deviceContext.DrawEllipse(
             new Ellipse(new Vector2(x, y), radiusX, radiusY),

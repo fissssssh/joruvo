@@ -211,14 +211,25 @@ public sealed class MirrorOptionsTests
     }
 
     [Fact]
-    public void Resolve_DefaultsToFullscreenForDeviceSessions()
+    public void Resolve_DefaultsToWindowedForDeviceSessions()
     {
         var effective = EffectiveMirrorOptions.Resolve(AppOptions.Parse(["--serial", "ABC"]), new AppSettings());
 
         Assert.Equal("swapchain", effective.Renderer);
-        Assert.True(effective.StartFullscreen);
+        Assert.False(effective.StartFullscreen);
         Assert.True(effective.ShowHud);
         Assert.True(effective.VSync);
+    }
+
+    [Fact]
+    public void Resolve_DeviceSessionHonorsStartFullscreen()
+    {
+        var settings = new AppSettings();
+        settings.Mirror.StartFullscreen = true;
+
+        var effective = EffectiveMirrorOptions.Resolve(AppOptions.Parse(["--serial", "ABC"]), settings);
+
+        Assert.True(effective.StartFullscreen);
     }
 
     [Fact]

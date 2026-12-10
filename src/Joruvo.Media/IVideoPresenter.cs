@@ -6,7 +6,7 @@ namespace Joruvo.Media;
 /// Output end of the video pipeline. Implementations own the GPU presentation surface and are
 /// called from the media thread for every decoded frame. Two implementations exist:
 /// <see cref="D3DImageVideoPresenter"/> (window mode, WPF composition) and
-/// <see cref="SwapChainVideoPresenter"/> (game/fullscreen mode, HwndHost + flip-model swap chain
+/// <see cref="SwapChainVideoPresenter"/> (fullscreen mode, HwndHost + flip-model swap chain
 /// with a Direct2D HUD).
 /// </summary>
 public unsafe interface IVideoPresenter : IDisposable

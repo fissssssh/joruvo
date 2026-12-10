@@ -7,7 +7,7 @@ namespace Joruvo.Keymap;
 /// <summary>Live options that are not part of a profile file.</summary>
 public sealed class KeymapRuntimeOptions
 {
-    /// <summary>Master switch. The profile switch key can still toggle this at runtime.</summary>
+    /// <summary>Master switch for embedding; the app keeps it enabled while a profile is loaded.</summary>
     public bool Enabled { get; set; } = true;
 }
 
@@ -62,7 +62,7 @@ public readonly record struct KeymapRuntimeStatus(
 /// <summary>
 /// Runs a compiled keymap: matches key/mouse events against the active profile, schedules button
 /// actions (tap/swipe/joystick/fire/lookPad/fps/...) with millisecond timing, allocates touch
-/// pointers, leases the camera finger between FPS/fire/mouse-look and leaves unmatched events to
+/// pointers, leases the camera finger between FPS/fire and leaves unmatched events to
 /// the app's native fallback policy.
 /// </summary>
 public sealed partial class KeymapRuntime : ITouchSink, IDisposable
@@ -76,7 +76,9 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     /// <summary>
     /// A movement gap at least this long is treated as a new look gesture. Android cancels an
     /// injected touch when the phone screen is touched physically, so the camera finger is lifted
-    /// and pressed again at its current position before the new movement is applied.
+    /// and pressed again at the camera centre before the new movement is applied. Only the
+    /// FPS camera finger is re-pressed: a lookPad finger holds an on-screen button and stays
+    /// down until its key is released.
     /// </summary>
     public const int LookRebaseIdleMs = 200;
 
@@ -103,19 +105,13 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     private int _mouseY;
     private KeymapModifiers _modifiers;
     private string? _orientationWarning;
-    private int? _switchKeyDown;
     private long _lastLookFlush;
     private long _lastLookInputMs;
     private bool _disposed;
 
-    private bool _lookPending;
-    private PointerButton? _lookButton;
-    private int _lookPressX;
-    private int _lookPressY;
-    private int _lookTravel;
-    private bool _mouseLeaseAcquired;
     private bool _lookNotified;
     private bool _fpsMode;
+    private bool _fpsHoldMode;
     private KeymapPoint? _pendingCursor;
     private bool _randomOffsetEnabled;
     private int _randomOffsetPixels;
@@ -149,6 +145,12 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
     /// <summary>True while the persistent FPS look mode is engaged.</summary>
     public bool IsFpsMode => _fpsMode;
+
+    /// <summary>
+    /// True while FPS mode was entered by a hold FPS binding, so the profile ends it when the
+    /// trigger is released; a toggle FPS keeps it until the trigger is pressed again.
+    /// </summary>
+    public bool IsFpsHoldMode => _fpsMode && _fpsHoldMode;
 
     public int ActivePointers => _pool.ActiveCount;
 
@@ -211,10 +213,8 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         _orientationWarning = null;
         ConfigureLook();
         ConfigurePadLook();
-        _lookPending = false;
-        _lookButton = null;
-        _mouseLeaseAcquired = false;
         _fpsMode = false;
+        _fpsHoldMode = false;
         _pendingCursor = null;
         _randomOffsetEnabled = profile?.RandomOffset ?? false;
         _randomOffsetPixels = Math.Clamp(profile?.RandomOffsetPixels ?? 0, 0, 32);
@@ -223,9 +223,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (profile is not null && log)
         {
-            _log?.Invoke(
-                $"keymap: profile \"{profile.Name}\" ({profile.BindingCount} 绑定, " +
-                $"{(profile.Mouse.HasAny ? "含鼠标映射" : "无鼠标映射")})");
+            _log?.Invoke($"keymap: profile \"{profile.Name}\" ({profile.BindingCount} 绑定)");
         }
 
         StateChanged?.Invoke();
@@ -245,7 +243,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         if (_active.Count > 0 || _pressed.Count > 0 || _pressedMouse.Count > 0 ||
-            _look.IsActive || _padLook.IsActive || _lookPending || _fpsMode)
+            _look.IsActive || _padLook.IsActive || _fpsMode)
         {
             // A resolution/rotation change releases stale action coordinates, but the physical
             // boost key may still be down; keep it so the next auto-repeat starts boosted.
@@ -272,18 +270,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         if (_disposed || _profile is null)
         {
             return false;
-        }
-
-        if (_profile.SwitchKey is { } switchKey && MatchesSwitchKey(switchKey, virtualKey))
-        {
-            _switchKeyDown = virtualKey;
-            Options.Enabled = !Options.Enabled;
-            // Toggling the whole keymap releases injected input, but a physically held boost key
-            // should still apply when the keymap is re-enabled and W repeats.
-            ReleaseAll(keepHeldBoosts: true);
-            _log?.Invoke("keymap: " + (Options.Enabled ? "enabled" : "disabled") + " (switch key)");
-            StateChanged?.Invoke();
-            return true;
         }
 
         if (!Options.Enabled)
@@ -331,12 +317,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             UpdateJoystickBoosts(_clock());
         }
 
-        if (_switchKeyDown == virtualKey)
-        {
-            _switchKeyDown = null;
-            return true;
-        }
-
         if (_aliasKeys.Remove(virtualKey))
         {
             return true;
@@ -380,47 +360,11 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return true;
         }
 
-        var binding = _profile.Mouse.ForButton(button);
-        if (binding is null)
-        {
-            return false;
-        }
-
-        if (IsInactiveInFps(binding.Action))
-        {
-            return false;
-        }
-
-        if (binding.Look is not null)
-        {
-            if (_lookButton is not null)
-            {
-                return true;
-            }
-
-            _lookPending = true;
-            _lookButton = button;
-            _lookPressX = x;
-            _lookPressY = y;
-            _lookTravel = 0;
-            return true;
-        }
-
-        if (binding.Action is null || _pressedMouse.ContainsKey(button))
-        {
-            return binding.Action is not null;
-        }
-
-        var pressed = new PressedBinding(null, binding.Action);
-        _pressedMouse[button] = pressed;
-        StartAction(binding.Action, pressed, _clock());
-        return true;
+        return false;
     }
 
     public bool MouseMove(int x, int y)
     {
-        var dx = x - _mouseX;
-        var dy = y - _mouseY;
         SetMousePosition(x, y);
         if (_disposed || _profile is null || !Options.Enabled)
         {
@@ -429,24 +373,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (_padLook.IsActive)
         {
-            return true;
-        }
-
-        if (_lookPending)
-        {
-            _lookTravel += Math.Abs(dx) + Math.Abs(dy);
-            if (_look.IsActive)
-            {
-                // FPS/fire already owns the camera finger; this press only added a click candidate.
-                _lookPending = false;
-                return true;
-            }
-
-            if (_lookTravel > 3 && AcquireLook("mouse"))
-            {
-                _mouseLeaseAcquired = true;
-            }
-
             return true;
         }
 
@@ -472,54 +398,10 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return true;
         }
 
-        if (_lookButton == button)
-        {
-            if (_mouseLeaseAcquired)
-            {
-                ReleaseLook("mouse");
-                _mouseLeaseAcquired = false;
-            }
-
-            _lookPending = false;
-            _lookButton = null;
-            return true;
-        }
-
         return false;
     }
 
-    /// <summary>Mouse wheel; returns false when the profile has no wheel mapping.</summary>
-    public bool Wheel(double notches, int x, int y)
-    {
-        SetMousePosition(x, y);
-        if (_disposed || _profile?.Mouse.Wheel is not { } wheel || !Options.Enabled || !FrameKnown)
-        {
-            return false;
-        }
-
-        notches = Math.Clamp(notches, -16, 16);
-        if (notches == 0)
-        {
-            return true;
-        }
-
-        var point = wheel.At is { } at ? Resolve(at) : (_mouseX, _mouseY);
-        if (point is null)
-        {
-            return false;
-        }
-
-        _sink.Scroll(
-            point.Value.X,
-            point.Value.Y,
-            _frameWidth,
-            _frameHeight,
-            (float)(wheel.Dx * notches),
-            (float)(wheel.Dy * notches));
-        return true;
-    }
-
-    /// <summary>Relative movement from Raw Input while mouse look is (or is about to be) active.</summary>
+    /// <summary>Relative movement from Raw Input while a look source owns the camera finger.</summary>
     public bool AddLookDelta(int deltaX, int deltaY)
     {
         if (_disposed || !Options.Enabled)
@@ -531,20 +413,20 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         // Touching the phone screen physically cancels the injected touch stream on Android. The
         // server still holds the old pointer down, so a later MOVE alone is ignored until the
-        // controller lifts and presses it again. Do that when continuous mouse input resumes after
-        // a pause, which is exactly the pattern after reaching for the phone screen.
-        if ((_look.IsActive || _padLook.IsActive) &&
+        // camera finger lifts and presses again. Do that when continuous mouse input resumes after
+        // a pause, which is exactly the pattern after reaching for the phone screen. The fresh
+        // press goes to the camera centre rather than the drag end, so it cannot land on an
+        // on-screen control that happens to sit under the stopped finger.
+        //
+        // Only the finger that consumes this movement may be re-pressed. A lookPad finger holds an
+        // on-screen button: lifting it ends that hold, and the next press would land where the drag
+        // stopped instead of on the anchor. Its contract is to lift on key release only, so it
+        // never rebases. While a lookPad consumes the movement the FPS camera finger is idle too;
+        // re-pressing it would add a stray touch for no benefit.
+        if (!_padLook.IsActive && _look.IsActive &&
             now - _lastLookInputMs >= LookRebaseIdleMs)
         {
-            if (_look.IsActive)
-            {
-                _look.Rebase();
-            }
-
-            if (_padLook.IsActive)
-            {
-                _padLook.Rebase();
-            }
+            _look.Rebase();
         }
 
         _lastLookInputMs = now;
@@ -565,7 +447,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (_fpsMode)
         {
-            // A tapToggle enters FPS right after tapping a game screen (map/backpack). The screen
+            // A tapToggle enters FPS right after a tap that opens a screen (map/backpack). The screen
             // transition can swallow a touch DOWN sent at that moment, which then loses every MOVE
             // until the virtual finger reaches the recenter boundary. Press the camera on the
             // first movement instead: by then the screen is normally ready for camera input.
@@ -579,20 +461,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return true;
         }
 
-        if (!_lookPending)
-        {
-            return false;
-        }
-
-        if (!AcquireLook("mouse"))
-        {
-            return false;
-        }
-
-        _mouseLeaseAcquired = true;
-        _look.AddDelta(deltaX, deltaY);
-        Flush(now);
-        return true;
+        return false;
     }
 
     /// <summary>Emits buffered look movement and scheduled action steps. Call at ~4 ms from the UI timer.</summary>
@@ -686,10 +555,8 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             _padLook.Deactivate();
         }
 
-        _lookPending = false;
-        _lookButton = null;
-        _mouseLeaseAcquired = false;
         _fpsMode = false;
+        _fpsHoldMode = false;
         _pendingCursor = null;
         _pool.ReleaseAll();
         NotifyLookState();
@@ -812,7 +679,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             case KeymapActionKind.Fps:
                 if (action.FpsHold)
                 {
-                    if (EnterFps())
+                    if (EnterFps(hold: true))
                     {
                         pressed.FpsHold = true;
                     }
@@ -862,7 +729,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
                 break;
 
             case KeymapActionKind.Tap:
-            case KeymapActionKind.LongPress:
             case KeymapActionKind.Swipe:
             case KeymapActionKind.TapToggle:
             case KeymapActionKind.DoubleTap:
@@ -898,7 +764,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     {
         return action.Kind switch
         {
-            KeymapActionKind.Tap or KeymapActionKind.LongPress => new TapAction(this, action),
+            KeymapActionKind.Tap => new TapAction(this, action),
             KeymapActionKind.Swipe => new SwipeAction(this, action),
             KeymapActionKind.TapToggle => new TapToggleAction(this, action),
             KeymapActionKind.DoubleTap => new DoubleTapAction(this, action),
@@ -1004,7 +870,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             (float)action.WheelDy);
     }
 
-    // ---- mouse look and coordinates ---------------------------------------------------------
+    // ---- look and coordinates --------------------------------------------------------------
 
     private void ConfigureLook()
     {
@@ -1021,8 +887,8 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
     }
 
     /// <summary>
-    /// FPS/fire use the global camera finger even when a profile has no mouseLook entry; reserve
-    /// pointer 0 in that case so a normal button can never reuse the same Android pointer id.
+    /// FPS/fire use the global camera finger; reserve pointer 0 when the profile has no fps look
+    /// so a normal button can never reuse the same Android pointer id.
     /// </summary>
     private static int ResolveLookPointer(CompiledProfile? profile)
     {
@@ -1063,16 +929,17 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         _padLook.Options.RadiusX = 0.08;
         _padLook.Options.RadiusY = 0.08;
         // lookPad is a "hold to glance" control: lifting the finger when the virtual stick hits the
-        // radius makes some games cancel the hold (PUBG small eye). Clamp instead, so the finger
-        // stays down until the trigger key is released. It also never needs the tap-guard MOVE:
-        // a release-time synthetic drag could leave the configured radius (up to the screen edge).
+        // radius makes some targets cancel the hold (the small-eye control). Clamp instead, so the
+        // finger stays down until the trigger key is released. It also never needs the tap-guard
+        // MOVE: a release-time synthetic drag could leave the configured radius (up to the screen
+        // edge).
         _padLook.Options.Mode = MouseLookMode.Clamp;
         _padLook.Options.GuardTap = false;
         _padLook.SetScreen(new PixelSize(_frameWidth, _frameHeight));
     }
 
     /// <summary>
-    /// Adds one look lease. Several buttons can rotate the camera (FPS mode, fire, mouse look);
+    /// Adds one look lease. FPS mode and fire can both rotate the camera;
     /// the first lease presses the look finger and the last release lifts it.
     /// </summary>
     private bool AcquireLook(string source)
@@ -1082,7 +949,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
 
         if (_look.IsActive)
         {
-            _lookPending = false;
             _lastLookInputMs = _clock();
             return true;
         }
@@ -1093,7 +959,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
         catch (InvalidOperationException)
         {
-            _log?.Invoke("keymap: 鼠标视角需要先收到视频帧");
+            _log?.Invoke("keymap: 视角需要先收到视频帧");
             if (count == 0)
             {
                 _lookLeases.Remove(source);
@@ -1106,8 +972,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             return false;
         }
 
-        _lookPending = false;
-        _lookTravel = 0;
         _lastLookFlush = 0;
         _lastLookInputMs = _clock();
         NotifyLookState();
@@ -1153,7 +1017,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
     }
 
-    private bool EnterFps(bool deferLookPress = false)
+    private bool EnterFps(bool deferLookPress = false, bool hold = false)
     {
         if (_fpsMode)
         {
@@ -1162,10 +1026,11 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         _fpsMode = true;
+        _fpsHoldMode = hold;
         _pendingCursor = null;
         if (deferLookPress && FrameKnown && !_look.IsActive)
         {
-            // tapToggle just tapped a game screen. Pressing the camera finger now can be swallowed
+            // tapToggle just tapped a screen control. Pressing the camera finger now can be swallowed
             // by the screen transition; AddLookDelta presses it on the first real mouse movement.
             NotifyLookState();
             StateChanged?.Invoke();
@@ -1175,6 +1040,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         if (!AcquireLook("fps"))
         {
             _fpsMode = false;
+            _fpsHoldMode = false;
             return false;
         }
 
@@ -1190,6 +1056,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         }
 
         _fpsMode = false;
+        _fpsHoldMode = false;
         ReleaseHeldKind(KeymapActionKind.Fire);
         // lookPad is FPS-only like fire; leaving FPS must not leave its second finger down.
         ReleaseHeldKind(KeymapActionKind.LookPad);
@@ -1296,40 +1163,21 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         return Math.Max(1, durationMs + _random.Next(-delta, delta + 1));
     }
 
-    /// <summary>Human joystick transition time variation (smoothing ±20%).</summary>
-    private int JitterSmoothing(int smoothingMs)
-    {
-        if (!HumanizeEnabled || smoothingMs <= 0)
-        {
-            return smoothingMs;
-        }
-
-        var delta = Math.Max(2, (int)Math.Round(smoothingMs * 0.20));
-        return Math.Max(1, smoothingMs + _random.Next(-delta, delta + 1));
-    }
+    /// <summary>Uniform random in [0, 1).</summary>
+    private double NextUnit() => _random.NextDouble();
 
     /// <summary>
-    /// Human thumb direction: pressure is never exactly at 0/45/90 degrees, so the joystick vector
-    /// is rotated by a small random angle and its length is scaled slightly (both derived from
-    /// <c>randomOffsetPixels</c>).
+    /// Symmetric triangular random in [-1, 1). Per-press thumb constants use it instead of a normal
+    /// sample: it is bounded, so one press can never land on an extreme outlier.
     /// </summary>
-    private (double X, double Y) JitterDirection(double x, double y)
+    private double NextSignedUnit() => _random.NextDouble() + _random.NextDouble() - 1;
+
+    /// <summary>Standard normal sample (Box–Muller); used by the slow contact drift.</summary>
+    private double NextNormal()
     {
-        if (!HumanizeEnabled)
-        {
-            return (x, y);
-        }
-
-        var maxDegrees = Math.Min(8.0, _randomOffsetPixels * 0.75);
-        var angle = (_random.NextDouble() * 2 - 1) * maxDegrees * Math.PI / 180;
-        var cos = Math.Cos(angle);
-        var sin = Math.Sin(angle);
-        var rotatedX = x * cos - y * sin;
-        var rotatedY = x * sin + y * cos;
-
-        var maxScale = Math.Min(0.08, _randomOffsetPixels * 0.005);
-        var scale = 1 + (_random.NextDouble() * 2 - 1) * maxScale;
-        return (rotatedX * scale, rotatedY * scale);
+        var u1 = 1.0 - _random.NextDouble();
+        var u2 = _random.NextDouble();
+        return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
     }
 
     /// <summary>
@@ -1358,52 +1206,6 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
         controlX += -dy / length * bend;
         controlY += dx / length * bend;
         return ((int)Math.Round(controlX), (int)Math.Round(controlY));
-    }
-
-    /// <summary>
-    /// Control points for a thumb-like joystick transition: a gentle S curve with a larger bow near
-    /// the start and a smaller correction near the target. Straight thirds are used when
-    /// humanization is disabled.
-    /// </summary>
-    private (int C1X, int C1Y, int C2X, int C2Y) BuildJoystickPath(
-        int startX,
-        int startY,
-        int endX,
-        int endY)
-    {
-        var dx = endX - startX;
-        var dy = endY - startY;
-        var c1X = startX + dx / 3.0;
-        var c1Y = startY + dy / 3.0;
-        var c2X = startX + dx * 2.0 / 3.0;
-        var c2Y = startY + dy * 2.0 / 3.0;
-        if (!HumanizeEnabled)
-        {
-            return ((int)Math.Round(c1X), (int)Math.Round(c1Y), (int)Math.Round(c2X), (int)Math.Round(c2Y));
-        }
-
-        var length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 4)
-        {
-            return ((int)Math.Round(c1X), (int)Math.Round(c1Y), (int)Math.Round(c2X), (int)Math.Round(c2Y));
-        }
-
-        // A thumb arcs across the stick rather than along one perfectly straight line. Scale the
-        // bow with the configured random amplitude, but never let it dominate the direction.
-        var maxBend = Math.Min(Math.Max(3, _randomOffsetPixels * 4.0), length * 0.20);
-        var sign = _random.Next(2) == 0 ? -1 : 1;
-        var bend1 = sign * maxBend * (0.55 + _random.NextDouble() * 0.45);
-        var bend2 = -sign * maxBend * (0.15 + _random.NextDouble() * 0.25);
-        var t1 = 0.25 + _random.NextDouble() * 0.12;
-        var t2 = 0.65 + _random.NextDouble() * 0.12;
-        var perpX = -dy / length;
-        var perpY = dx / length;
-
-        c1X = startX + dx * t1 + perpX * bend1;
-        c1Y = startY + dy * t1 + perpY * bend1;
-        c2X = startX + dx * t2 + perpX * bend2;
-        c2Y = startY + dy * t2 + perpY * bend2;
-        return ((int)Math.Round(c1X), (int)Math.Round(c1Y), (int)Math.Round(c2X), (int)Math.Round(c2Y));
     }
 
     private (int X, int Y) ClampToFrame(int x, int y) => FrameKnown
@@ -1443,20 +1245,7 @@ public sealed partial class KeymapRuntime : ITouchSink, IDisposable
             windows: (_modifiers & KeymapModifiers.Windows) != 0);
     }
 
-    private static bool MatchesSwitchKey(int switchKey, int virtualKey)
-    {
-        foreach (var key in KeymapNames.MatchingKeys(switchKey))
-        {
-            if (key == virtualKey)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // ---- ITouchSink (mouse look) ------------------------------------------------------------
+    // ---- ITouchSink (look) ------------------------------------------------------------------
 
     void ITouchSink.TouchDown(int pointerId, int x, int y, int screenWidth, int screenHeight)
     {
