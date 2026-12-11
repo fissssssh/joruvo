@@ -537,7 +537,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="0" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+T" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="设备工具栏（图标栏 + 更多）；全屏时鼠标移到顶部也会出现" Style="{StaticResource HelpAction}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="设备工具栏；全屏时鼠标移到顶部也会出现" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="1" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+E" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="在投屏画面上编辑键位（拖动 / 缩放 / 右键菜单）" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="2" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+V" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
@@ -609,158 +609,56 @@
                     Padding="12"
                     MouseEnter="OnControlBarMouseEnter"
                     MouseLeave="OnControlBarMouseLeave">
-                <Grid x:Name="ControlBarPanel">
-                    <WrapPanel x:Name="ControlBarRail" Orientation="Horizontal">
-                        <Button Tag="Back" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="返回" AutomationProperties.Name="返回">
-                            <Path Style="{StaticResource RailIcon}" Data="M 15,5 L 8,12 L 15,19" />
-                        </Button>
-                        <Button Tag="Home" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="回到主屏幕" AutomationProperties.Name="主页">
-                            <Path Style="{StaticResource RailIcon}" Data="M 4,11 L 12,4 L 20,11 L 20,20 L 4,20 Z" />
-                        </Button>
-                        <Button Tag="Recents" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="打开最近任务" AutomationProperties.Name="最近任务">
-                            <Path Style="{StaticResource RailIcon}" Data="M 8,4 L 20,4 L 20,16 M 4,8 L 16,8 L 16,20 L 4,20 Z" />
-                        </Button>
+                <WrapPanel x:Name="ControlBarRail" Orientation="Horizontal">
+                    <Button Tag="Back" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="返回" AutomationProperties.Name="返回">
+                        <Path Style="{StaticResource RailIcon}" Data="M 15,5 L 8,12 L 15,19" />
+                    </Button>
+                    <Button Tag="Home" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="回到主屏幕" AutomationProperties.Name="主页">
+                        <Path Style="{StaticResource RailIcon}" Data="M 4,11 L 12,4 L 20,11 L 20,20 L 4,20 Z" />
+                    </Button>
+                    <Button Tag="Recents" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="打开最近任务" AutomationProperties.Name="最近任务">
+                        <Path Style="{StaticResource RailIcon}" Data="M 8,4 L 20,4 L 20,16 M 4,8 L 16,8 L 16,20 L 4,20 Z" />
+                    </Button>
 
-                        <Border Style="{StaticResource RailDivider}" />
+                    <Border Style="{StaticResource RailDivider}" />
 
-                        <Button Tag="VolumeDown" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="设备音量 −" AutomationProperties.Name="音量减">
-                            <Path Style="{StaticResource RailIcon}" Data="M 4,9 L 8,9 L 12,5 L 12,19 L 8,15 L 4,15 Z M 16,12 L 21,12" />
-                        </Button>
-                        <Button Tag="VolumeUp" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="设备音量 +" AutomationProperties.Name="音量加">
-                            <Path Style="{StaticResource RailIcon}" Data="M 4,9 L 8,9 L 12,5 L 12,19 L 8,15 L 4,15 Z M 16,12 L 21,12 M 18.5,9.5 L 18.5,14.5" />
-                        </Button>
-                        <Button Tag="Power" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="电源键" AutomationProperties.Name="电源">
-                            <Path Style="{StaticResource RailIcon}" Data="M 12,3 L 12,11 M 6.5,6 A 8,8 0 1 0 17.5,6" />
-                        </Button>
-                        <Button Tag="Rotate" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="旋转画面" AutomationProperties.Name="旋转">
-                            <Path Style="{StaticResource RailIcon}" Data="M 12,4 A 8,8 0 1 1 4,12 M 4,12 L 4,7 M 4,12 L 9,12" />
-                        </Button>
+                    <Button Tag="VolumeDown" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="设备音量 −" AutomationProperties.Name="音量减">
+                        <Path Style="{StaticResource RailIcon}" Data="M 4,9 L 8,9 L 12,5 L 12,19 L 8,15 L 4,15 Z M 16,12 L 21,12" />
+                    </Button>
+                    <Button Tag="VolumeUp" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="设备音量 +" AutomationProperties.Name="音量加">
+                        <Path Style="{StaticResource RailIcon}" Data="M 4,9 L 8,9 L 12,5 L 12,19 L 8,15 L 4,15 Z M 16,12 L 21,12 M 18.5,9.5 L 18.5,14.5" />
+                    </Button>
+                    <Button Tag="Power" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="电源键" AutomationProperties.Name="电源">
+                        <Path Style="{StaticResource RailIcon}" Data="M 12,3 L 12,11 M 6.5,6 A 8,8 0 1 0 17.5,6" />
+                    </Button>
+                    <Button Tag="Rotate" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="旋转画面" AutomationProperties.Name="旋转">
+                        <Path Style="{StaticResource RailIcon}" Data="M 12,4 A 8,8 0 1 1 4,12 M 4,12 L 4,7 M 4,12 L 9,12" />
+                    </Button>
 
-                        <Border Style="{StaticResource RailDivider}" />
+                    <Border Style="{StaticResource RailDivider}" />
 
-                        <Button Tag="More" Style="{StaticResource RailButton}" Click="OnControlBarClick"
-                                ToolTip="更多操作（粘贴、发送文本、键位）" AutomationProperties.Name="更多">
-                            <Path Style="{StaticResource RailIcon}" Data="M 5,8 L 19,8 M 5,12 L 19,12 M 5,16 L 19,16" />
-                        </Button>
-                    </WrapPanel>
-
-                    <StackPanel x:Name="ControlBarMore" Visibility="Collapsed" MaxWidth="840">
-                    <Grid>
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="5" Height="5" Fill="{StaticResource LiveBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="设备控制"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Margin="7,0,0,0" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock x:Name="ControlBarHint"
-                                       Text="Ctrl+Shift+T 显示 / 隐藏 · 全屏时移到顶部也会出现"
-                                       Style="{StaticResource Caption}"
-                                       VerticalAlignment="Center" />
-                            <Button Tag="Less" Content="图标栏" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource GhostButton}" Height="24" Padding="8,0" FontSize="11"
-                                    Margin="10,0,0,0" ToolTip="收起为图标栏"
-                                    AutomationProperties.Name="收起为图标栏" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Border Style="{StaticResource Divider}" Margin="0,8,0,4" />
-
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="导航"
-                                   Style="{StaticResource Caption}"
-                                   Foreground="{StaticResource SubtleBrush}"
-                                   VerticalAlignment="Center" />
-                        <WrapPanel Grid.Column="1">
-                            <Button Tag="Back" Content="返回" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="Home" Content="主页" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="Recents" Content="最近任务" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                        </WrapPanel>
-                    </Grid>
-
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="设备"
-                                   Style="{StaticResource Caption}"
-                                   Foreground="{StaticResource SubtleBrush}"
-                                   VerticalAlignment="Center" />
-                        <WrapPanel Grid.Column="1">
-                            <Button Tag="VolumeUp" Content="音量 +" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="VolumeDown" Content="音量 -" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="Power" Content="电源" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="DisplayOff" Content="息屏" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" ToolTip="关闭设备屏幕，但继续投屏" />
-                            <Button Tag="DisplayOn" Content="亮屏" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="Rotate" Content="旋转" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="Notifications" Content="通知栏" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="SettingsPanel" Content="快捷设置" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                        </WrapPanel>
-                    </Grid>
-
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="工作流"
-                                   Style="{StaticResource Caption}"
-                                   Foreground="{StaticResource SubtleBrush}"
-                                   VerticalAlignment="Center" />
-                        <WrapPanel Grid.Column="1">
-                            <Button Tag="Paste" Content="粘贴" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" ToolTip="把本机剪贴板内容粘贴到设备" />
-                            <Button Tag="SendText" Content="发送文本…" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" />
-                            <Button Tag="KeymapNext" Content="切换键位" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" ToolTip="切换键位配置" />
-                            <Button Tag="KeymapEditor" Content="编辑键位" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,5" ToolTip="在投屏画面上拖动/缩放映射按钮并实时查看画面（Ctrl+Shift+E）" />
-                        </WrapPanel>
-                    </Grid>
-
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="窗口"
-                                   Style="{StaticResource Caption}"
-                                   Foreground="{StaticResource SubtleBrush}"
-                                   VerticalAlignment="Center" />
-                        <WrapPanel Grid.Column="1">
-                            <Button Tag="Collapse" Content="收起面板" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource ToolButton}" Margin="0,0,5,0" />
-                            <Button Tag="Close" Content="关闭投屏" Click="OnControlBarClick" Focusable="False"
-                                    Style="{StaticResource GhostButton}" Height="30" FontSize="11.5" Padding="11,0" Margin="0,0,5,0" />
-                        </WrapPanel>
-                    </Grid>
-                    </StackPanel>
-                </Grid>
+                    <Button x:Name="DisplayToggleButton" Tag="DisplayToggle"
+                            Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="息屏：关闭设备屏幕（投屏继续）" AutomationProperties.Name="息屏">
+                        <Path x:Name="DisplayToggleIcon" Style="{StaticResource RailIcon}"
+                              Data="M 4,4 L 20,4 L 20,16 L 4,16 Z M 9,20 L 15,20 M 12,16 L 12,20" />
+                    </Button>
+                    <Button Tag="Notifications" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="打开通知栏" AutomationProperties.Name="通知栏">
+                        <Path Style="{StaticResource RailIcon}" Data="M 12,3.5 C 8.5,3.5 6,6 6,9.5 L 6,14.5 L 4.5,17 L 19.5,17 L 18,14.5 L 18,9.5 C 18,6 15.5,3.5 12,3.5 Z M 10,20 L 14,20" />
+                    </Button>
+                    <Button Tag="SettingsPanel" Style="{StaticResource RailButton}" Click="OnControlBarClick"
+                            ToolTip="打开快捷设置" AutomationProperties.Name="快捷设置">
+                        <Path Style="{StaticResource RailIcon}" Data="M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 14,3 L 14,9 M 8,9 L 8,15 M 16,15 L 16,21" />
+                    </Button>
+                </WrapPanel>
             </Border>
         </Popup>
     </Grid>

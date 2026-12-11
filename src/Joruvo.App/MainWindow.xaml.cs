@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -52,6 +53,14 @@ public partial class MainWindow : Window
     /// </summary>
     private const string ShortcutHint =
         "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+T 工具栏 · Ctrl+Shift+V 发送文本";
+
+    // Two glyphs for the single display-power toggle; the button shows the current state and its
+    // tooltip names the next action.
+    private const string DisplayOnIconData =
+        "M 4,4 L 20,4 L 20,16 L 4,16 Z M 9,20 L 15,20 M 12,16 L 12,20";
+
+    private const string DisplayOffIconData =
+        "M 4,4 L 20,4 L 20,16 L 4,16 Z M 9,20 L 15,20 M 12,16 L 12,20 M 4,20 L 20,4";
 
     private readonly AppOptions _options;
     private readonly AppSettings _settings;
@@ -106,7 +115,7 @@ public partial class MainWindow : Window
 
     // Input/toolbar state (M4).
     private bool _controlBarVisible;
-    private bool _controlBarRailView = true;
+    private bool _displayOff;
     private DispatcherTimer? _controlBarHideTimer;
     private bool _clipboardListenerRegistered;
     private long _lastControlQueued;
@@ -650,6 +659,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        // A fresh session applies the configured wake-on-connect option, so the toggle starts from
+        // the display-on state whenever that option is enabled.
+        if (_effective.PowerOn)
+        {
+            _displayOff = false;
+        }
+
+        UpdateDisplayToggle();
         AppendLog("input: attached");
         ShowToast("键鼠控制已启用 · F1 查看快捷键 · Ctrl+Shift+T 工具栏", 4);
     }
@@ -1186,7 +1203,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        SetControlBarView(rail: true);
         ControlBar.IsOpen = true;
         _controlBarVisible = true;
         PositionControlBar();
@@ -1194,23 +1210,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Switches between the compact icon rail (default) and the grouped command panel opened by
-    /// "更多". Both views share the same Popup, so switching re-centers it for the new width.
-    /// </summary>
-    private void SetControlBarView(bool rail)
-    {
-        var changed = _controlBarRailView != rail;
-        _controlBarRailView = rail;
-        ControlBarRail.Visibility = rail ? Visibility.Visible : Visibility.Collapsed;
-        ControlBarMore.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
-        if (changed && ControlBar.IsOpen)
-        {
-            PositionControlBar();
-        }
-    }
-
-    /// <summary>
-    /// Sizes the two toolbar views for the current window width and centers the Popup on the video.
+    /// Sizes the icon rail for the current window width and centers the Popup on the video.
     /// The rail wraps into a second row in a narrow window instead of running off the screen.
     /// </summary>
     private void PositionControlBar()
@@ -1220,12 +1220,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        ControlBarRail.MaxWidth = Math.Max(200, Math.Min(400, RootGrid.ActualWidth - 24));
-        ControlBarMore.MaxWidth = Math.Max(240, Math.Min(840, RootGrid.ActualWidth - 20));
-        ControlBarHint.Visibility = RootGrid.ActualWidth >= 520 ? Visibility.Visible : Visibility.Collapsed;
-
+        ControlBarRail.MaxWidth = Math.Max(200, RootGrid.ActualWidth - 24);
         ControlBarCard.UpdateLayout();
-        ControlBarPanel.UpdateLayout();
         var width = ControlBarCard.ActualWidth;
         ControlBar.HorizontalOffset = Math.Max(8, (RootGrid.ActualWidth - width) / 2);
         ControlBar.VerticalOffset = _isFullscreen ? 10 : 36;
@@ -1241,9 +1237,6 @@ public partial class MainWindow : Window
 
         ControlBar.IsOpen = false;
         _controlBarVisible = false;
-        _controlBarRailView = true;
-        ControlBarRail.Visibility = Visibility.Visible;
-        ControlBarMore.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -1298,6 +1291,13 @@ public partial class MainWindow : Window
         {
             case "Back":
                 _input.Back();
+                // BACK_OR_SCREEN_ON wakes the panel first, so a back press also clears the toggle.
+                if (_displayOff)
+                {
+                    _displayOff = false;
+                    UpdateDisplayToggle();
+                }
+
                 break;
             case "Home":
                 _input.Tap(AndroidKeyCode.Home);
@@ -1313,14 +1313,12 @@ public partial class MainWindow : Window
                 break;
             case "Power":
                 _input.Tap(AndroidKeyCode.Power);
+                // The power key toggles the panel, so the single display button follows it.
+                _displayOff = !_displayOff;
+                UpdateDisplayToggle();
                 break;
-            case "DisplayOff":
-                _input.SetDisplayPower(false);
-                ShowToast("已关闭设备屏幕（投屏继续）", 3);
-                break;
-            case "DisplayOn":
-                _input.SetDisplayPower(true);
-                ShowToast("已点亮设备屏幕", 2);
+            case "DisplayToggle":
+                ToggleDeviceDisplay();
                 break;
             case "Rotate":
                 _input.Command(ControlMessageType.RotateDevice);
@@ -1331,49 +1329,34 @@ public partial class MainWindow : Window
             case "SettingsPanel":
                 _input.Command(ControlMessageType.ExpandSettingsPanel);
                 break;
-            case "Collapse":
-                _input.Command(ControlMessageType.CollapsePanels);
-                break;
-            case "Paste":
-                if (_input.SendHostClipboard(paste: true))
-                {
-                    ShowToast("已把本机剪贴板粘贴到设备", 2);
-                }
-                else
-                {
-                    ShowToast("本机剪贴板没有可用的文本", 3);
-                }
-
-                break;
-            case "SendText":
-                OpenSendTextDialog();
-                break;
-            case "KeymapNext":
-                if (_input.CycleKeymapProfile())
-                {
-                    ShowToast($"键位：{_input.ActiveKeymapName}", 3);
-                }
-                else
-                {
-                    ShowToast("没有可用的键位配置（F3 设置键位目录）", 3);
-                }
-
-                break;
-            case "KeymapEditor":
-                ToggleKeymapEditMode();
-                break;
-            case "More":
-                SetControlBarView(rail: false);
-                StartControlBarHideTimer(3.5);
-                break;
-            case "Less":
-                SetControlBarView(rail: true);
-                StartControlBarHideTimer(3.5);
-                break;
-            case "Close":
-                HideControlBar();
-                break;
         }
+    }
+
+    /// <summary>
+    /// Turns the device display off and back on through one button. The device does not report
+    /// display power, so the button follows the state this session last requested.
+    /// </summary>
+    private void ToggleDeviceDisplay()
+    {
+        if (!_input.IsActive)
+        {
+            ShowToast("控制通道未启用，无法切换设备屏幕", 3);
+            return;
+        }
+
+        _displayOff = !_displayOff;
+        _input.SetDisplayPower(!_displayOff);
+        UpdateDisplayToggle();
+        ShowToast(_displayOff ? "已关闭设备屏幕（投屏继续）" : "已点亮设备屏幕", _displayOff ? 3 : 2);
+    }
+
+    private void UpdateDisplayToggle()
+    {
+        DisplayToggleIcon.Data = Geometry.Parse(_displayOff ? DisplayOffIconData : DisplayOnIconData);
+        DisplayToggleButton.ToolTip = _displayOff
+            ? "亮屏：点亮设备屏幕"
+            : "息屏：关闭设备屏幕（投屏继续）";
+        AutomationProperties.SetName(DisplayToggleButton, _displayOff ? "亮屏" : "息屏");
     }
 
     private void OpenSendTextDialog()
