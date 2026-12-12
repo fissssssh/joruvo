@@ -852,32 +852,6 @@ internal sealed class MirrorInput : IDisposable
         KeymapNotice?.Invoke($"键位：{entry.DisplayName}");
     }
 
-    /// <summary>Cycles through the quick-switch profiles (toolbar button).</summary>
-    public bool CycleKeymapProfile()
-    {
-        var slots = _keymapStore?.Slots(8);
-        if (slots is null || slots.Count == 0)
-        {
-            return false;
-        }
-
-        var index = 0;
-        if (_activeKeymapEntry is not null)
-        {
-            for (var i = 0; i < slots.Count; i++)
-            {
-                if (string.Equals(slots[i].FilePath, _activeKeymapEntry.FilePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    index = (i + 1) % slots.Count;
-                    break;
-                }
-            }
-        }
-
-        SelectKeymapProfile(slots[index], "cycle");
-        return true;
-    }
-
     /// <summary>
     /// Loads and applies one profile immediately (editor "试运行"). Invalid files are rejected and
     /// the current profile keeps running.
