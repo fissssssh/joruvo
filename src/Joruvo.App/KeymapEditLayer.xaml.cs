@@ -1912,6 +1912,13 @@ public partial class KeymapEditLayer : UserControl
         SetRepeat(RepeatToggle.IsChecked == true);
     }
 
+    /// <summary>
+    /// Selects a binding without changing panel visibility. The inspector and object panels are
+    /// overlays that cover the video edges, so a plain click on a key (often the first step of
+    /// dragging it to the edge) must not reopen a collapsed panel. Explicit open gestures —
+    /// the toolbar toggles, double-click, the marker context menu and adding a new key — still
+    /// call <see cref="ShowInspector"/>.
+    /// </summary>
     private void Select(KeymapBinding? binding)
     {
         var changed = !ReferenceEquals(_selected, binding);
@@ -1930,8 +1937,10 @@ public partial class KeymapEditLayer : UserControl
                 BindingList.ScrollIntoView(choice);
             }
 
-            InspectorScroll.ScrollToTop();
-            ShowInspector();
+            if (InspectorPanel.IsVisible)
+            {
+                InspectorScroll.ScrollToTop();
+            }
         }
     }
 
