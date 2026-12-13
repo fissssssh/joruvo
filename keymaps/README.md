@@ -31,7 +31,6 @@
       "key": "KeyW",
       "type": "tap",
       "at": [0.30, 0.30],
-      "duration": 50,
       "name": "点按 W"
     }
   ]
@@ -48,10 +47,10 @@
 
 | type | 主要字段 | 说明 |
 |---|---|---|
-| `tap` | `at`, `duration`, `hold`, `repeat`, `interval` | 点按；`duration` 调大即为长按，`hold` 松键才抬起，`repeat` 按住连点 |
+| `tap` | `at`, `repeat`, `duration`, `interval` | 按下即按住，松键才抬起，按住不动就是长按；`repeat` 按住连点，每次按 `duration` 自动抬起 |
 | `doubleTap` | `at`, `duration`, `interval` | 按下点一次，松键再点一次 |
 | `multiTap` | `at`, `count`（2–10）, `interval`, `duration` | 连续点按 `count` 次 |
-| `swipe` | `from`, `to`, `duration`, `steps`, `easing`, `hold`, `holdDuration` | 滑动；`holdDuration` 先按住再滑，`hold` 停在终点 |
+| `swipe` | `from`, `to`, `duration`, `steps`, `easing`, `hold`, `holdDuration` | 滑动；`holdDuration` 先按住再滑，`hold`（默认开）到达终点后保持到松键 |
 | `joystick` | `at`, `radius`, `directions`, `strength`, `boostKey`, `smoothing` | 圆形摇杆：四方向键共用一根手指 |
 | `fps` | `at`, `radius`, `mode`, `lookMode`, `sensitivity`, `invertY`, `cursorAt` | 进入/退出相对视角模式 |
 | `lookPad` | `at`, `radius`, `sensitivity`, `invertY` | 按住后在半径内拖动视角；只在 FPS 模式内生效 |
@@ -123,7 +122,7 @@
 ## 拟人随机
 
 根节点 `randomOffset`（默认 `true`）与 `randomOffsetPixels`（默认 `4`，0–32）控制触摸落点、抬指、
-点击时长，以及摇杆方向/距离/过渡曲线和滑动路径的随机幅度。设为 `false` / `0` 可得到完全确定的路径。
+连发与滑动的时长，以及摇杆方向/距离/过渡曲线和滑动路径的随机幅度。设为 `false` / `0` 可得到完全确定的路径。
 编辑器顶部的“拟人随机”开关等价于 `randomOffset`；随机幅度只在配置文件中设置。
 `fps` / `lookPad` / `wheel` / `key` / `text` 不产生点击落点，不适用。
 

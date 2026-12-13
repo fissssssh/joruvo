@@ -2006,7 +2006,7 @@ public partial class KeymapEditLayer : UserControl
 
         _markerHoldItem = new MenuItem
         {
-            Header = "按住（松手才抬起）",
+            Header = "按住（到终点后松手才抬起）",
             IsCheckable = true,
             StaysOpenOnClick = true,
         };
@@ -2056,10 +2056,10 @@ public partial class KeymapEditLayer : UserControl
 
         var type = NormalizeEditorType(binding.Type);
         _markerRecordItem.Visibility = type == "joystick" ? Visibility.Collapsed : Visibility.Visible;
-        _markerHoldItem.Visibility = type is "tap" or "swipe"
+        _markerHoldItem.Visibility = type == "swipe"
             ? Visibility.Visible
             : Visibility.Collapsed;
-        _markerHoldItem.IsChecked = binding.Hold == true;
+        _markerHoldItem.IsChecked = binding.Hold != false;
         _markerRepeatItem.Visibility = type == "tap" ? Visibility.Visible : Visibility.Collapsed;
         _markerRepeatItem.IsChecked = binding.Repeat == true;
 
@@ -3012,7 +3012,7 @@ public partial class KeymapEditLayer : UserControl
             CommentBox.Text = model.Comment ?? model.Description ?? string.Empty;
             KeyBox.Text = TriggerText(model);
             TypeText.Text = $"{TypeLabel(model.Type)} · {model.Type ?? "tap"}";
-            HoldToggle.IsChecked = model.Hold == true;
+            HoldToggle.IsChecked = model.Hold != false;
             RepeatToggle.IsChecked = model.Repeat == true;
             OverlayVisibleToggle.IsChecked = model.Hidden != true;
             HiddenRow.Visibility = Visibility.Visible;
@@ -3298,7 +3298,7 @@ public partial class KeymapEditLayer : UserControl
         var swipe = normalized == "swipe";
         var lookPad = normalized == "lookpad";
         var fps = normalized == "fps";
-        var hold = normalized is "tap" or "swipe";
+        var hold = normalized == "swipe";
         var repeat = normalized == "tap";
 
         JoystickOptionsPanel.Visibility = joystick ? Visibility.Visible : Visibility.Collapsed;
@@ -3513,9 +3513,9 @@ public partial class KeymapEditLayer : UserControl
             model.Radius = null;
         }
 
-        // Hold/repeat only make sense for the types that expose those controls; clear stale
-        // values when switching to another type so the JSON stays clean.
-        if (type is not ("tap" or "swipe"))
+        // Hold only makes sense for a swipe; clear stale values when switching to another type
+        // so the JSON stays clean (a tap always waits for its trigger).
+        if (type != "swipe")
         {
             model.Hold = null;
         }
@@ -3566,7 +3566,7 @@ public partial class KeymapEditLayer : UserControl
         SetStatus("已切换类型：" + TypeLabel(type) + "（即时生效）");
     }
 
-    /// <summary>Sets tap/swipe “hold until release” from the marker context menu.</summary>
+    /// <summary>Sets a swipe's “hold until release” from the marker context menu or inspector.</summary>
     private void SetHold(bool value)
     {
         if (!_opened || _selected is null)
@@ -3575,21 +3575,17 @@ public partial class KeymapEditLayer : UserControl
         }
 
         var normalized = NormalizeEditorType(_selected.Type);
-        if (normalized is not ("tap" or "swipe"))
+        if (normalized != "swipe")
         {
             SetStatus(TypeLabel(_selected.Type) + " 不支持“按住”");
             return;
         }
 
-        _selected.Hold = value ? true : null;
-        if (value)
-        {
-            _selected.Repeat = null;
-        }
+        _selected.Hold = value ? null : false;
 
         if (_markerHoldItem is not null)
         {
-            _markerHoldItem.IsChecked = _selected.Hold == true;
+            _markerHoldItem.IsChecked = _selected.Hold != false;
         }
 
         if (_markerRepeatItem is not null)
@@ -3603,7 +3599,7 @@ public partial class KeymapEditLayer : UserControl
         SetStatus(value ? "已启用“按住直到松开”" : "已关闭“按住直到松开”");
     }
 
-    /// <summary>Sets tap rapid-fire from the marker context menu (mutually exclusive with hold).</summary>
+    /// <summary>Sets tap rapid-fire from the marker context menu.</summary>
     private void SetRepeat(bool value)
     {
         if (!_opened || _selected is null)
@@ -3618,15 +3614,6 @@ public partial class KeymapEditLayer : UserControl
         }
 
         _selected.Repeat = value ? true : null;
-        if (value)
-        {
-            _selected.Hold = null;
-        }
-
-        if (_markerHoldItem is not null)
-        {
-            _markerHoldItem.IsChecked = _selected.Hold == true;
-        }
 
         if (_markerRepeatItem is not null)
         {
@@ -4238,10 +4225,10 @@ public partial class KeymapEditLayer : UserControl
     /// <summary>Short explanation shown under the read-only type badge.</summary>
     private static string TypeHintFor(string? type) => NormalizeEditorType(type) switch
     {
-        "tap" => "单击：按下后等待“持续时间”再抬起；调大持续时间即为长按；右键按钮可切换“按住/连发”。",
+        "tap" => "单击：按下即按住触摸，松开触发键时抬起；长按就是按住不放。开启连发后，按住期间按“持续时间”和“间隔”重复点按。",
         "doubletap" => "双击：按下时完成一次点击，松开后再补一次点击。",
         "multitap" => "连点：按下后连续点击“连点次数”次（默认 2），间隔由下方设置。",
-        "swipe" => "滑动：从起点滑到终点；“按下停留”大于 0 时先按住再滑。选中后拖动白色起点/终点手柄即可修改目标位置。",
+        "swipe" => "滑动：从起点滑到终点；默认到达终点后继续按住，松手才抬起；“按下停留”大于 0 时先按住再滑。选中后拖动白色起点/终点手柄即可修改目标位置。",
         "joystick" => "摇杆：四个方向键共用一个手指；拖动圆角改半径，方向键在下方设置。",
         "fire" => "开火 + 视角：只在 FPS 模式中生效；按下时额外占用一个开火手指。",
         "lookpad" => "小眼睛：只在 FPS 模式中生效；按住后鼠标相对位移拖动手指，碰到半径边缘会停住（不会抬指）。灵敏度/反转垂直视角只作用于该按钮；圆环只表示 Clamp 范围，编辑时只有键帽本体可选中。",

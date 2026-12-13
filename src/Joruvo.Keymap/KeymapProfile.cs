@@ -175,7 +175,10 @@ public sealed class KeymapBinding
     /// </summary>
     public int? Pointer { get; set; }
 
-    /// <summary>Keep the pointer down until the key is released.</summary>
+    /// <summary>
+    /// Swipe only: keep the pointer at the end point until the trigger is released (default true).
+    /// A tap always waits for its trigger; <c>hold</c> on tap is ignored.
+    /// </summary>
     public bool? Hold { get; set; }
 
     /// <summary>Repeat interval in milliseconds for tap <c>repeat</c> and multiTap.</summary>

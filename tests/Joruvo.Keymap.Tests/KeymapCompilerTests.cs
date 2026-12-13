@@ -600,6 +600,40 @@ public sealed class KeymapCompilerTests
     }
 
     [Fact]
+    public void Tap_AlwaysHoldsUntilRelease()
+    {
+        var profile = KeymapTestKit.CompileBindings("""
+        [{ "key": "R", "type": "tap", "at": [0.5, 0.5], "duration": 40, "hold": false }]
+        """);
+
+        var action = Assert.Single(profile.Bindings).Action;
+        Assert.True(action.Hold);
+        Assert.False(action.Repeat);
+    }
+
+    [Fact]
+    public void Swipe_HoldsAtTheEndByDefault()
+    {
+        var profile = KeymapTestKit.CompileBindings("""
+        [{ "key": "Q", "type": "swipe", "from": [0.1, 0.1], "to": [0.1, 0.9] }]
+        """);
+
+        var action = Assert.Single(profile.Bindings).Action;
+        Assert.True(action.Hold);
+    }
+
+    [Fact]
+    public void Swipe_CanLiftAtTheEnd()
+    {
+        var profile = KeymapTestKit.CompileBindings("""
+        [{ "key": "Q", "type": "swipe", "from": [0.1, 0.1], "to": [0.1, 0.9], "hold": false }]
+        """);
+
+        var action = Assert.Single(profile.Bindings).Action;
+        Assert.False(action.Hold);
+    }
+
+    [Fact]
     public void RetiredLongPress_CompilesAsTapWithItsDefaultDuration()
     {
         var profile = KeymapTestKit.CompileBindings(

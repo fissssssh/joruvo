@@ -753,7 +753,8 @@ public static class KeymapCompiler
             string type,
             string path,
             IReadOnlyDictionary<int, JoystickDirection>? directions = null,
-            KeymapPoint? fpsLookCenter = null)
+            KeymapPoint? fpsLookCenter = null,
+            bool selfReleasing = false)
         {
             // An fps button's `pointer` belongs to the reserved camera finger (compiled with the
             // flat look), not to a touch action, so it is not validated as an action pointer.
@@ -764,7 +765,10 @@ public static class KeymapCompiler
                 return null;
             }
 
-            var hold = binding.Hold ?? false;
+            // A tap always holds until its trigger is released. `hold` only stays meaningful for
+            // a swipe, where it decides whether the finger waits at the end point. A macro step
+            // has no trigger to release, so it always lifts by itself.
+            var hold = selfReleasing ? false : binding.Hold ?? true;
             var duration = binding.Duration ?? type switch
             {
                 "longpress" => 650,
@@ -779,12 +783,12 @@ public static class KeymapCompiler
             switch (type)
             {
                 case "tap":
-                    return CompileTap(binding.At, duration, hold, pointer, path, binding.Repeat ?? false, binding.Interval ?? 100);
+                    return CompileTap(binding.At, duration, !selfReleasing, pointer, path, binding.Repeat ?? false, binding.Interval ?? 100);
 
                 // Retired type: a tap with a long default duration. Kept as a read alias so existing
                 // profiles keep working; the editor rewrites it to tap on load.
                 case "longpress":
-                    return CompileTap(binding.At, duration, hold, pointer, path, false, 0);
+                    return CompileTap(binding.At, duration, !selfReleasing, pointer, path, false, 0);
 
                 case "fps":
                     return CompileFps(binding, path, fpsLookCenter);
@@ -1351,9 +1355,8 @@ public static class KeymapCompiler
                     continue;
                 }
 
-                // A macro step must finish by itself; a held tap would never release.
-                step.Hold = false;
-                var action = CompileAction(step, type, itemPath);
+                // A macro step must finish by itself; a held tap or swipe would never release.
+                var action = CompileAction(step, type, itemPath, selfReleasing: true);
                 if (action is not null)
                 {
                     steps.Add(new CompiledMacroStep(0, action));

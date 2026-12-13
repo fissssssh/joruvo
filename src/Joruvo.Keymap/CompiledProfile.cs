@@ -109,6 +109,8 @@ public sealed class CompiledAction
 
     public int Steps { get; init; }
 
+    /// <summary>Tap: wait for the trigger release (always true outside repeat and macro steps).
+    /// Swipe: stay down at the end point until the release.</summary>
     public bool Hold { get; init; }
 
     public bool Repeat { get; init; }

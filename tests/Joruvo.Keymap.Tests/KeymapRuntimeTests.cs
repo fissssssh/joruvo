@@ -68,7 +68,7 @@ public sealed class KeymapRuntimeTests
     }
 
     [Fact]
-    public void TapWithoutHold_ReleasesAfterDuration()
+    public void Tap_HoldsUntilKeyUp()
     {
         var (runtime, sink, clock) = Create(
             """[{ "key": "Space", "type": "tap", "at": [0.5, 0.5], "duration": 50 }]""");
@@ -76,12 +76,11 @@ public sealed class KeymapRuntimeTests
         Assert.True(runtime.KeyDown(KeymapTestKit.Vk("Space"), KeymapModifiers.None));
         Assert.Single(sink.Touches("Down"));
 
-        clock.Advance(49);
+        clock.Advance(500);
         runtime.Tick();
         Assert.Empty(sink.Touches("Up"));
 
-        clock.Advance(1);
-        runtime.Tick();
+        Assert.True(runtime.KeyUp(KeymapTestKit.Vk("Space"), KeymapModifiers.None));
         var up = Assert.Single(sink.Touches("Up"));
         Assert.Contains("0 500,250", up);
         Assert.Equal(0, runtime.ActivePointers);
@@ -121,7 +120,7 @@ public sealed class KeymapRuntimeTests
     public void Swipe_InterpolatesAndAutoReleases()
     {
         var (runtime, sink, clock) = Create(
-            """[{ "key": "F", "type": "swipe", "from": [0.1, 0.1], "to": [0.9, 0.9], "duration": 100, "steps": 4 }]""",
+            """[{ "key": "F", "type": "swipe", "from": [0.1, 0.1], "to": [0.9, 0.9], "duration": 100, "steps": 4, "hold": false }]""",
             width: 100,
             height: 100);
 
@@ -148,10 +147,10 @@ public sealed class KeymapRuntimeTests
     }
 
     [Fact]
-    public void SwipeWithHold_StaysDownUntilKeyUp()
+    public void Swipe_StaysDownUntilKeyUpByDefault()
     {
         var (runtime, sink, clock) = Create(
-            """[{ "key": "W", "type": "swipe", "from": [0.1, 0.1], "to": [0.1, 0.9], "duration": 50, "hold": true }]""",
+            """[{ "key": "W", "type": "swipe", "from": [0.1, 0.1], "to": [0.1, 0.9], "duration": 50 }]""",
             width: 100,
             height: 100);
 

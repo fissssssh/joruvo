@@ -53,8 +53,9 @@ public sealed partial class KeymapRuntime
             Owner.SendTouch(action, pointer, x, y, droppable);
     }
 
-    /// <summary>Single tap or long press. With <c>hold</c> the UP waits for the key release; with
-    /// <c>repeat</c> the tap is replayed while held (semi-automatic fire).</summary>
+    /// <summary>Single tap: the finger stays down until the trigger is released. With
+    /// <c>repeat</c> the tap lifts after <c>duration</c> and is replayed while held
+    /// (semi-automatic fire).</summary>
     private sealed class TapAction(KeymapRuntime owner, CompiledAction spec) : RuntimeAction(owner)
     {
         private int _pointer = -1;
