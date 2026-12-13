@@ -261,7 +261,7 @@
                                TextWrapping="Wrap"
                                Margin="0,3,0,9" />
                     <WrapPanel>
-                        <Button Content="点击" Tag="tap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="单击：最常用的触摸点；调大持续时间即为长按" />
+                        <Button Content="点击" Tag="tap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="单击：按下即按住，松手才抬起" />
                         <Button Content="双击" Tag="doubleTap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="双击屏幕位置" />
                         <Button Content="连点" Tag="multiTap" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="连续点击多次" />
                         <Button Content="滑动" Tag="swipe" Style="{StaticResource AddTypeButton}" Click="OnQuickAddTypeClick" ToolTip="从起点滑到终点" />
@@ -602,7 +602,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
                                     <TextBlock Text="按住直到松开" Style="{StaticResource Caption}" FontSize="12" />
-                                    <TextBlock Text="按下后保持触摸，松手才抬起；关闭时按持续时间自动抬起。"
+                                    <TextBlock Text="滑到终点后保持触摸，松手才抬起；关闭时到达终点即抬起。"
                                                Style="{StaticResource Caption}"
                                                TextWrapping="Wrap"
                                                Margin="0,2,0,0" />

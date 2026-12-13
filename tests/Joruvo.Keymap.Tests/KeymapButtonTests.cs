@@ -147,7 +147,7 @@ public sealed class KeymapButtonTests
     public void Swipe_HoldDurationWaitsBeforeMoving()
     {
         var (runtime, sink, clock) = Create(
-            """[{ "key": "Q", "type": "swipe", "from": [0.5, 0.5], "to": [0.5, 0.8], "holdDuration": 100, "duration": 100, "steps": 2 }]""",
+            """[{ "key": "Q", "type": "swipe", "from": [0.5, 0.5], "to": [0.5, 0.8], "holdDuration": 100, "duration": 100, "steps": 2, "hold": false }]""",
             width: 100,
             height: 100);
 
@@ -1293,9 +1293,10 @@ public sealed class KeymapButtonTests
 
         clock.Advance(30);
         runtime.Tick();
-        Assert.Single(sink.Touches("Up"));
+        Assert.Empty(sink.Touches("Up"));
 
         Assert.True(runtime.MouseUp(PointerButton.Left, 500, 250));
+        Assert.Single(sink.Touches("Up"));
         Assert.Equal(0, runtime.ActivePointers);
     }
 

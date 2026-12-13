@@ -21,7 +21,7 @@ public sealed class KeymapHumanizeTests
     }
 
     [Fact]
-    public void Humanize_TapVariesDurationAndLiftPoint()
+    public void Humanize_RepeatTapVariesDurationAndLiftPoint()
     {
         var (runtime, sink, clock) = Create("""
         {
@@ -30,7 +30,8 @@ public sealed class KeymapHumanizeTests
           "randomOffset": true,
           "randomOffsetPixels": 12,
           "bindings": [
-            { "key": "Space", "type": "tap", "at": [0.5, 0.5], "duration": 50 }
+            { "key": "Space", "type": "tap", "at": [0.5, 0.5], "duration": 50,
+              "repeat": true, "interval": 400 }
           ]
         }
         """);
@@ -56,7 +57,7 @@ public sealed class KeymapHumanizeTests
             runtime.KeyUp(space, KeymapModifiers.None);
         }
 
-        Assert.True(durations.Distinct().Count() > 1, "tap duration should vary");
+        Assert.True(durations.Distinct().Count() > 1, "repeat tap duration should vary");
         Assert.All(durations, duration => Assert.InRange(duration, 40, 60));
         Assert.Contains(
             Enumerable.Range(0, 6),
@@ -77,13 +78,13 @@ public sealed class KeymapHumanizeTests
         }
         """);
 
-        runtime.KeyDown(KeymapTestKit.Vk("Space"), KeymapModifiers.None);
-        clock.Advance(49);
+        var space = KeymapTestKit.Vk("Space");
+        runtime.KeyDown(space, KeymapModifiers.None);
+        clock.Advance(50);
         runtime.Tick();
         Assert.Empty(sink.Touches("Up"));
 
-        clock.Advance(1);
-        runtime.Tick();
+        runtime.KeyUp(space, KeymapModifiers.None);
         Assert.Equal((100, 100), ParsePoint(sink.Touches("Down")[0]));
         Assert.Equal((100, 100), ParsePoint(sink.Touches("Up")[0]));
     }

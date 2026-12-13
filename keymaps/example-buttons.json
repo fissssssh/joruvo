@@ -4,7 +4,7 @@
   "match": { "package": "com.example.app" },
   "priority": 9,
   "canvas": { "mode": "normalized", "orientation": "landscape" },
-  "description": "按钮模型示例：圆形摇杆、相对视角、点按并切换视角、组合按住、按住、双击、拖动视角、多击、停留后滑动。坐标按 16:9 画面估算，请按实际界面微调。",
+  "description": "按钮模型示例：圆形摇杆、相对视角、点按并切换视角、组合按住、点按、双击、拖动视角、多击、停留后滑动。坐标按 16:9 画面估算，请按实际界面微调。",
   "randomOffset": true,
   "randomOffsetPixels": 4,
   "bindings": [
@@ -54,12 +54,11 @@
       "box": [0.085, 0.06]
     },
     {
-      "id": "hold",
-      "name": "按住",
+      "id": "tap",
+      "name": "点按",
       "type": "tap",
       "key": "KeyC",
       "at": [0.83, 0.88],
-      "hold": true,
       "box": [0.07, 0.055]
     },
     {
@@ -94,7 +93,7 @@
     {
       "id": "hold-swipe",
       "name": "停留后滑动",
-      "comment": "按下停留 250ms，再向右上滑动 120ms",
+      "comment": "按下停留 250ms，再向右上滑动 120ms；到达终点后保持按住，松手才抬起",
       "type": "swipe",
       "key": "KeyQ",
       "from": [0.20, 0.30],
