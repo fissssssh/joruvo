@@ -53,6 +53,7 @@ public sealed class AppSettings
         settings.Update ??= new UpdateSettings();
         settings.Dependencies ??= new DependencySettings();
         settings.Mirror.Normalize();
+        settings.Update.Normalize();
         settings.Dependencies.Normalize();
         return settings;
     }
@@ -65,6 +66,7 @@ public sealed class AppSettings
             Update ??= new UpdateSettings();
             Dependencies ??= new DependencySettings();
             Mirror.Normalize();
+            Update.Normalize();
             Dependencies.Normalize();
 
             var directory = Path.GetDirectoryName(FilePath);

@@ -223,14 +223,17 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Checks GitHub Releases for a newer version. Automatic checks are silent and throttled to once
-    /// per day; manual checks always run and return a user-facing error on failure. A cached
-    /// mandatory version bypasses the interval so a fresh policy decision is used before prompting.
+    /// Checks GitHub Releases for a newer version on the configured update channel. Automatic checks
+    /// are silent and throttled to once per day; manual checks always run and return a user-facing
+    /// error on failure. A cached mandatory version bypasses the interval so a fresh policy decision
+    /// is used before prompting. A manual check can use the not-yet-saved channel selection; that
+    /// result is returned but not cached, so cancelling the settings dialog leaves no state behind.
     /// </summary>
     public async Task<UpdateCheckResult?> CheckForUpdatesAsync(
         bool manual,
         bool ignoreInterval = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        UpdateChannel? channelOverride = null)
     {
         if (UpdateChecksDisabled)
         {
@@ -244,8 +247,15 @@ public partial class App : Application
             return null;
         }
 
+        var channel = channelOverride is { } requested && Enum.IsDefined(requested)
+            ? requested
+            : Settings.Update.Channel;
+
+        // Results and the throttle belong to the channel that produced them; switching channels
+        // must not wait for the previous channel's one-day interval to expire.
+        var lastCheckChannel = Settings.Update.LastCheckChannel ?? UpdateSettings.DefaultChannel;
         var now = DateTimeOffset.UtcNow;
-        if (!manual && !ignoreInterval &&
+        if (!manual && !ignoreInterval && lastCheckChannel == channel &&
             Settings.Update.LastCheckUtc is { } lastCheck &&
             lastCheck <= now &&
             now - lastCheck < UpdateCheckInterval)
@@ -261,7 +271,7 @@ public partial class App : Application
             UpdateCheckResult result;
             try
             {
-                result = await checker.CheckAsync(AppVersion.Current, cancellationToken);
+                result = await checker.CheckAsync(AppVersion.Current, channel, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -272,15 +282,16 @@ public partial class App : Application
                 result = UpdateCheckResult.Failed(AppVersion.Current, "更新检查失败：" + ex.Message);
             }
 
-            if (result.Status != UpdateCheckStatus.Failed)
+            if (result.Status != UpdateCheckStatus.Failed &&
+                (channelOverride is null || channel == Settings.Update.Channel))
             {
                 LastUpdateResult = result;
                 Settings.Update.LastCheckUtc = DateTimeOffset.UtcNow;
-                CacheUpdateResult(result);
+                CacheUpdateResult(result, channel);
                 Settings.Save();
             }
 
-            WriteLog("update check: " + DescribeUpdateResult(result));
+            WriteLog($"update check ({channel.ToString().ToLowerInvariant()}): " + DescribeUpdateResult(result));
             return result;
         }
         finally
@@ -289,11 +300,38 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Switches the release series used by update checks. The cached release and the daily throttle
+    /// belong to the previous channel, so they are discarded and the next automatic check runs
+    /// immediately.
+    /// </summary>
+    public void SetUpdateChannel(UpdateChannel channel)
+    {
+        if (!Enum.IsDefined(channel))
+        {
+            channel = UpdateSettings.DefaultChannel;
+        }
+
+        var update = Settings.Update;
+        if (update.Channel == channel)
+        {
+            return;
+        }
+
+        update.Channel = channel;
+        update.LastCheckUtc = null;
+        update.LastCheckChannel = null;
+        ClearCachedUpdate();
+        LastUpdateResult = null;
+        WriteLog("update channel: " + channel.ToString().ToLowerInvariant());
+    }
+
     /// <summary>Rebuilds the last seen release from settings without a network request.</summary>
     public UpdateCheckResult? GetCachedUpdateResult()
     {
         var update = Settings.Update;
-        if (!JoruvoVersion.TryParse(update.LatestVersion, out var latest) ||
+        if (!update.HasCachedResultFor(update.Channel) ||
+            !JoruvoVersion.TryParse(update.LatestVersion, out var latest) ||
             latest <= AppVersion.Current)
         {
             return null;
@@ -374,18 +412,13 @@ public partial class App : Application
         RequestQuit();
     }
 
-    private void CacheUpdateResult(UpdateCheckResult result)
+    private void CacheUpdateResult(UpdateCheckResult result, UpdateChannel channel)
     {
         var update = Settings.Update;
+        update.LastCheckChannel = channel;
         if (result.Status == UpdateCheckStatus.UpToDate)
         {
-            update.LatestVersion = null;
-            update.MinimumVersion = null;
-            update.ReleaseUrl = null;
-            update.Security = false;
-            update.InstallerUrl = null;
-            update.InstallerSha256 = null;
-            update.InstallerSize = 0;
+            ClearCachedUpdate();
             return;
         }
 
@@ -401,6 +434,18 @@ public partial class App : Application
         update.InstallerUrl = release.Installer?.DownloadUrl.AbsoluteUri;
         update.InstallerSha256 = release.Installer?.Sha256;
         update.InstallerSize = release.Installer?.Size ?? 0;
+    }
+
+    private void ClearCachedUpdate()
+    {
+        var update = Settings.Update;
+        update.LatestVersion = null;
+        update.MinimumVersion = null;
+        update.ReleaseUrl = null;
+        update.Security = false;
+        update.InstallerUrl = null;
+        update.InstallerSha256 = null;
+        update.InstallerSize = 0;
     }
 
     private static string DescribeUpdateResult(UpdateCheckResult result)
@@ -479,6 +524,15 @@ public partial class App : Application
     public void SaveSettings()
     {
         Settings.Save();
+    }
+
+    /// <summary>
+    /// Lets the device manager re-read the update preferences after the settings dialog saved. A
+    /// channel switch clears the cached release and the daily throttle, so this may start a check.
+    /// </summary>
+    public void OnSettingsSaved()
+    {
+        _manager?.RefreshUpdatesAfterSettings();
     }
 
     /// <summary>

@@ -3,9 +3,10 @@ name: Nightly
 # Preview channel: builds main as a prerelease of the next patch on a daily schedule, or on demand.
 # A run is skipped unless main has build-relevant changes that are neither in the latest stable
 # release nor in the newest nightly, so an unchanged main does not keep publishing releases that
-# match the stable version. The version is <next version>-nightly.<UTC date>.<run>, the tag is
-# nightly-<UTC date>-<run>-<attempt>, and only the ten newest nightly releases are kept.
-# Prereleases are invisible to /releases/latest, so the stable update check never sees them.
+# match the stable version. The version is <next version>-nightly.<UTC date>.<run>[.<attempt>], the
+# tag is nightly-<version>, and only the ten newest nightly releases are kept. The tag carries the
+# version so the in-app nightly update channel can compare prereleases; /releases/latest still hides
+# them from the stable channel.
 on:
   schedule:
     # 18:17 Asia/Shanghai, after the working day and off the top of the hour. The timezone is
@@ -134,7 +135,15 @@ jobs:
           $now = [DateTime]::UtcNow
           $stamp = $now.ToString('yyyyMMdd', [System.Globalization.CultureInfo]::InvariantCulture)
           $version = "$base-nightly.$stamp.$($env:GITHUB_RUN_NUMBER)"
-          $tag = "nightly-$stamp-$($env:GITHUB_RUN_NUMBER)-$($env:GITHUB_RUN_ATTEMPT)"
+          if ($env:GITHUB_RUN_ATTEMPT -ne '1') {
+              # A rerun keeps the run number; append the attempt so the version and the version-based
+              # tag stay unique while remaining a valid pre-release version.
+              $version = "$version.$($env:GITHUB_RUN_ATTEMPT)"
+          }
+
+          # The version is part of the tag (with a nightly- prefix) so the update checker can compare
+          # nightly builds without guessing from a display title.
+          $tag = "nightly-$version"
 
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -205,7 +214,7 @@ jobs:
               '',
               $commitLines,
               '',
-              '附件包含安装包与便携 zip。应用内更新检查只读取稳定版，先行版需要手动下载新的构建。'
+              '附件包含安装包与便携 zip。设置页把“更新通道”切换为先行版后，应用内检查会读取最新的先行版；稳定版通道忽略这些预发布。'
           ) -join "`n"
 
           $notesPath = Join-Path $env:RUNNER_TEMP 'nightly-notes.md'

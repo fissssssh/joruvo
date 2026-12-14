@@ -6,42 +6,48 @@ using System.Text.Json;
 namespace Joruvo.Core.Updates;
 
 /// <summary>
-/// Reads the latest stable GitHub release and compares it with the running version. Only the release
-/// metadata is requested; nothing about the device, settings or usage is sent. Network, HTTP and
-/// format failures are reported as <see cref="UpdateCheckStatus.Failed"/> so the caller can decide
-/// whether to surface them (automatic checks stay silent, manual checks explain the failure).
+/// Reads the newest release for the selected update channel and compares it with the running
+/// version. The stable channel asks for the latest published release; the nightly channel reads the
+/// recent release list because <c>/latest</c> never returns prereleases. Only release metadata is
+/// requested; nothing about the device, settings or usage is sent. Network, HTTP and format failures
+/// are reported as <see cref="UpdateCheckStatus.Failed"/> so the caller can decide whether to surface
+/// them (automatic checks stay silent, manual checks explain the failure).
 /// </summary>
 public sealed class UpdateChecker
 {
     public static readonly Uri DefaultReleaseApi =
         new("https://api.github.com/repos/fissssssh/joruvo/releases/latest");
 
+    /// <summary>Nightly releases are prereleases, so the channel reads the list instead of <c>/latest</c>.</summary>
+    public static readonly Uri DefaultNightlyReleasesApi =
+        new("https://api.github.com/repos/fissssssh/joruvo/releases?per_page=20");
+
     public static readonly Uri DefaultReleasePage =
         new("https://github.com/fissssssh/joruvo/releases/latest");
 
+    private const string NightlyTagPrefix = "nightly-";
     private const int MaxResponseBytes = 1024 * 1024;
 
     private readonly HttpClient _http;
-    private readonly Uri _endpoint;
+    private readonly Uri _stableEndpoint;
+    private readonly Uri _nightlyEndpoint;
 
-    public UpdateChecker(HttpClient http, Uri? endpoint = null)
+    public UpdateChecker(HttpClient http, Uri? endpoint = null, Uri? nightlyEndpoint = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
-        _endpoint = endpoint ?? DefaultReleaseApi;
-        if (!_endpoint.IsAbsoluteUri ||
-            (_endpoint.Scheme != Uri.UriSchemeHttps && _endpoint.Scheme != Uri.UriSchemeHttp))
-        {
-            throw new ArgumentException("The update endpoint must be an absolute HTTP(S) URI.", nameof(endpoint));
-        }
+        _stableEndpoint = ValidateEndpoint(endpoint ?? DefaultReleaseApi, nameof(endpoint));
+        _nightlyEndpoint = ValidateEndpoint(nightlyEndpoint ?? DefaultNightlyReleasesApi, nameof(nightlyEndpoint));
     }
 
     public async Task<UpdateCheckResult> CheckAsync(
         JoruvoVersion currentVersion,
+        UpdateChannel channel = UpdateChannel.Stable,
         CancellationToken cancellationToken = default)
     {
+        var endpoint = channel == UpdateChannel.Nightly ? _nightlyEndpoint : _stableEndpoint;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _endpoint);
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             request.Headers.UserAgent.Clear();
             request.Headers.UserAgent.ParseAdd($"Joruvo/{currentVersion} (update-check)");
@@ -66,7 +72,7 @@ public sealed class UpdateChecker
                 return UpdateCheckResult.Failed(currentVersion, "更新信息过大，已中止检查。");
             }
 
-            return Parse(currentVersion, payload);
+            return Parse(currentVersion, payload, channel);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -82,61 +88,152 @@ public sealed class UpdateChecker
         }
     }
 
-    private static UpdateCheckResult Parse(JoruvoVersion currentVersion, byte[] payload)
+    private static Uri ValidateEndpoint(Uri endpoint, string parameterName)
+    {
+        if (!endpoint.IsAbsoluteUri ||
+            (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
+        {
+            throw new ArgumentException("The update endpoint must be an absolute HTTP(S) URI.", parameterName);
+        }
+
+        return endpoint;
+    }
+
+    private static UpdateCheckResult Parse(JoruvoVersion currentVersion, byte[] payload, UpdateChannel channel)
     {
         try
         {
             using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 8 });
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return InvalidPayload(currentVersion);
-            }
-
-            // The "latest" endpoint normally excludes both, but a mistyped tag or a future API
-            // change must not make every client prompt for an unfinished build.
-            if (IsTrue(root, "draft") || IsTrue(root, "prerelease"))
-            {
-                return UpdateCheckResult.UpToDate(currentVersion);
-            }
-
-            var tag = GetString(root, "tag_name");
-            if (!JoruvoVersion.TryParse(tag, out var releaseVersion))
-            {
-                return InvalidPayload(currentVersion);
-            }
-
-            if (releaseVersion <= currentVersion)
-            {
-                return UpdateCheckResult.UpToDate(currentVersion);
-            }
-
-            var title = GetString(root, "name");
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                title = $"Joruvo {releaseVersion}";
-            }
-
-            var body = GetString(root, "body");
-            var (severity, minimumVersion, notes) = UpdateMarker.Parse(body, releaseVersion);
-            notes = UpdateNotesFormatter.ToDisplayText(notes);
-            var publishedAt = ParseDate(GetString(root, "published_at"));
-            var release = new UpdateRelease(
-                releaseVersion,
-                title.Trim(),
-                notes,
-                ResolveReleasePage(GetString(root, "html_url")),
-                publishedAt,
-                severity,
-                minimumVersion,
-                ResolveInstaller(root));
-
-            return UpdateCheckResult.Available(currentVersion, release);
+            return channel == UpdateChannel.Nightly
+                ? ParseNightlyReleases(currentVersion, document.RootElement)
+                : ParseStableRelease(currentVersion, document.RootElement);
         }
         catch (JsonException)
         {
             return InvalidPayload(currentVersion);
         }
+    }
+
+    private static UpdateCheckResult ParseStableRelease(JoruvoVersion currentVersion, JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return InvalidPayload(currentVersion);
+        }
+
+        // The "latest" endpoint normally excludes both, but a mistyped tag or a future API
+        // change must not make every client prompt for an unfinished build.
+        if (IsTrue(root, "draft") || IsTrue(root, "prerelease"))
+        {
+            return UpdateCheckResult.UpToDate(currentVersion);
+        }
+
+        var tag = GetString(root, "tag_name");
+        if (!JoruvoVersion.TryParse(tag, out var releaseVersion))
+        {
+            return InvalidPayload(currentVersion);
+        }
+
+        return releaseVersion <= currentVersion
+            ? UpdateCheckResult.UpToDate(currentVersion)
+            : UpdateCheckResult.Available(currentVersion, CreateRelease(root, releaseVersion));
+    }
+
+    /// <summary>
+    /// Picks the highest version from the recent release list. Stable releases are included so a
+    /// nightly user is still offered the stable build that supersedes it; drafts and tags without an
+    /// embedded version (older date-based nightly tags) are ignored.
+    /// </summary>
+    private static UpdateCheckResult ParseNightlyReleases(JoruvoVersion currentVersion, JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            return InvalidPayload(currentVersion);
+        }
+
+        UpdateRelease? newest = null;
+        foreach (var item in root.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || IsTrue(item, "draft"))
+            {
+                continue;
+            }
+
+            if (!TryParseReleaseVersion(GetString(item, "tag_name"), out var version) ||
+                version <= currentVersion)
+            {
+                continue;
+            }
+
+            if (newest is null || version > newest.Version)
+            {
+                newest = CreateRelease(item, version);
+            }
+        }
+
+        return newest is null
+            ? UpdateCheckResult.UpToDate(currentVersion)
+            : UpdateCheckResult.Available(currentVersion, newest);
+    }
+
+    /// <summary>
+    /// Stable tags are <c>v&lt;version&gt;</c>; nightly tags are <c>nightly-&lt;version&gt;</c>. The
+    /// three-part check keeps legacy date-based nightly tags from being read as huge version numbers.
+    /// </summary>
+    private static bool TryParseReleaseVersion(string? tag, out JoruvoVersion version)
+    {
+        version = default;
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            return false;
+        }
+
+        var value = tag.Trim();
+        if (value.StartsWith(NightlyTagPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            value = value[NightlyTagPrefix.Length..];
+        }
+
+        var core = value;
+        if (core.StartsWith('v') || core.StartsWith('V'))
+        {
+            core = core[1..];
+        }
+
+        var cut = core.IndexOfAny(['-', '+']);
+        if (cut >= 0)
+        {
+            core = core[..cut];
+        }
+
+        if (core.Split('.').Length is not (3 or 4))
+        {
+            return false;
+        }
+
+        return JoruvoVersion.TryParse(value, out version);
+    }
+
+    private static UpdateRelease CreateRelease(JsonElement root, JoruvoVersion releaseVersion)
+    {
+        var title = GetString(root, "name");
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            title = $"Joruvo {releaseVersion}";
+        }
+
+        var body = GetString(root, "body");
+        var (severity, minimumVersion, notes) = UpdateMarker.Parse(body, releaseVersion);
+        notes = UpdateNotesFormatter.ToDisplayText(notes);
+        return new UpdateRelease(
+            releaseVersion,
+            title.Trim(),
+            notes,
+            ResolveReleasePage(GetString(root, "html_url")),
+            ParseDate(GetString(root, "published_at")),
+            severity,
+            minimumVersion,
+            ResolveInstaller(root));
     }
 
     private static async Task<byte[]?> ReadLimitedAsync(HttpContent content, CancellationToken cancellationToken)

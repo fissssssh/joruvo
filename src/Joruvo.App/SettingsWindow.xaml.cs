@@ -94,6 +94,10 @@ public partial class SettingsWindow : Window
         UpdateEffectiveHint();
 
         CurrentVersionText.Text = AppVersion.Display;
+        SelectOption(
+            UpdateChannelBox,
+            _settings.Update.Channel,
+            DescribeUpdateChannel(_settings.Update.Channel));
         UpdateAutoCheckToggle.IsChecked = _settings.Update.AutoCheck;
         _lastUpdateResult = _app.LastUpdateResult ?? _app.GetCachedUpdateResult();
         RefreshUpdateStatus();
@@ -255,6 +259,15 @@ public partial class SettingsWindow : Window
         RendererBox.Items.Clear();
         AddOption(RendererBox, "swapchain", "交换链（无边框全屏，低延迟，推荐）");
         AddOption(RendererBox, "d3dimage", "D3DImage（窗口 / 远程桌面兼容）");
+
+        UpdateChannelBox.Items.Clear();
+        AddOption(UpdateChannelBox, UpdateChannel.Stable, DescribeUpdateChannel(UpdateChannel.Stable));
+        AddOption(UpdateChannelBox, UpdateChannel.Nightly, DescribeUpdateChannel(UpdateChannel.Nightly));
+    }
+
+    private static string DescribeUpdateChannel(UpdateChannel channel)
+    {
+        return channel == UpdateChannel.Nightly ? "先行版（Nightly）" : "稳定版（推荐）";
     }
 
     private static void AddOption(ComboBox box, object value, string label)
@@ -677,8 +690,32 @@ public partial class SettingsWindow : Window
             "本次配置预览：" + form.Describe() + $" · {renderer} · {window}{localAudio} · 输入 {input}{keymap}。" + apply;
     }
 
+    private void OnUpdateChannelChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _lastUpdateResult = null;
+        RefreshUpdateStatus();
+    }
+
+    private UpdateChannel SelectedUpdateChannel()
+    {
+        return GetValue(UpdateChannelBox, _settings.Update.Channel);
+    }
+
     private void RefreshUpdateStatus()
     {
+        if (SelectedUpdateChannel() != _settings.Update.Channel)
+        {
+            UpdateStatusText.Text = "保存后按所选通道检查更新。";
+            UpdateStatusText.Foreground = (Brush)FindResource("MutedBrush");
+            ViewUpdateButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         if (_lastUpdateResult is { } result)
         {
             ShowUpdateStatus(result);
@@ -736,7 +773,9 @@ public partial class SettingsWindow : Window
         UpdateStatusText.Foreground = (Brush)FindResource("MutedBrush");
         try
         {
-            var result = await _app.CheckForUpdatesAsync(manual: true);
+            var result = await _app.CheckForUpdatesAsync(
+                manual: true,
+                channelOverride: SelectedUpdateChannel());
             if (!IsLoaded)
             {
                 return;
@@ -785,7 +824,13 @@ public partial class SettingsWindow : Window
     {
         ShowError(null);
         ApplyToForm(new MirrorSettings());
+        SelectOption(
+            UpdateChannelBox,
+            UpdateSettings.DefaultChannel,
+            DescribeUpdateChannel(UpdateSettings.DefaultChannel));
         UpdateAutoCheckToggle.IsChecked = true;
+        _lastUpdateResult = null;
+        RefreshUpdateStatus();
         UpdateAudioDependencies();
         UpdateControlDependencies();
         UpdateCodecHint();
@@ -799,18 +844,29 @@ public partial class SettingsWindow : Window
 
         var previous = _settings.Mirror;
         var previousAutoCheck = _settings.Update.AutoCheck;
+        var previousChannel = _settings.Update.Channel;
         _settings.Mirror = form;
         _settings.Update.AutoCheck = UpdateAutoCheckToggle.IsChecked == true;
+        var channel = SelectedUpdateChannel();
+        if (channel != previousChannel)
+        {
+            // Discards the previous channel's cached release and daily throttle so the next check
+            // uses the new channel immediately.
+            _app.SetUpdateChannel(channel);
+        }
+
         if (!_settings.Save())
         {
             _settings.Mirror = previous;
             _settings.Update.AutoCheck = previousAutoCheck;
+            _settings.Update.Channel = previousChannel;
             ShowError(
                 "无法写入设置文件。请检查 " + AppSettings.FilePath +
                 " 是否可写，或设置环境变量 JORUVO_DATA_DIR 到可写目录后重试。");
             return;
         }
 
+        _app.OnSettingsSaved();
         ApplyNow = _sessionActive && ApplyNowToggle.IsChecked == true;
         DialogResult = true;
     }
