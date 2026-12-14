@@ -8,8 +8,10 @@ name: Nightly
 # Prereleases are invisible to /releases/latest, so the stable update check never sees them.
 on:
   schedule:
-    # 10:17 UTC (18:17 Asia/Shanghai), after the working day and off the top of the hour.
-    - cron: '17 10 * * *'
+    # 18:17 Asia/Shanghai, after the working day and off the top of the hour. The timezone is
+    # explicit so the local time does not rely on a UTC conversion in this file.
+    - cron: '17 18 * * *'
+      timezone: 'Asia/Shanghai'
   workflow_dispatch:
     inputs:
       force:
@@ -209,7 +211,7 @@ jobs:
           $notesPath = Join-Path $env:RUNNER_TEMP 'nightly-notes.md'
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
 
-          gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "Joruvo $version 先行版" --notes-file $notesPath
+          gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "Joruvo $version" --notes-file $notesPath
           if ($LASTEXITCODE -ne 0) {
               throw "创建先行版发布失败。"
           }
