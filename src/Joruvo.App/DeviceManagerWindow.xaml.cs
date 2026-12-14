@@ -123,7 +123,7 @@ public partial class DeviceManagerWindow : Window
             _monitor.Start();
         }
 
-        _ = RunStartupUpdateCheckAsync();
+        _ = RunUpdateCheckAsync();
     }
 
     private void UpdateMirrorConfig()
@@ -136,7 +136,7 @@ public partial class DeviceManagerWindow : Window
     /// stay silent; a cached mandatory version that cannot be confirmed remains a banner instead of
     /// blocking startup.
     /// </summary>
-    private async Task RunStartupUpdateCheckAsync()
+    private async Task RunUpdateCheckAsync()
     {
         if (_app.UpdateChecksDisabled || !_settings.Update.AutoCheck)
         {
@@ -144,7 +144,7 @@ public partial class DeviceManagerWindow : Window
         }
 
         var cached = _app.LastUpdateResult ?? _app.GetCachedUpdateResult();
-        if (cached is { HasUpdate: true })
+        if (cached is { HasUpdate: true } && !_updateBannerDismissed)
         {
             _updateResult = cached;
             ShowUpdateBanner(cached);
@@ -343,6 +343,22 @@ public partial class DeviceManagerWindow : Window
         {
             UpdateMirrorConfig();
         }
+    }
+
+    /// <summary>
+    /// Re-reads the update preferences after the settings dialog saved: a channel switch clears the
+    /// cached release and the daily throttle, so this also starts the check for the new channel.
+    /// </summary>
+    public void RefreshUpdatesAfterSettings()
+    {
+        _updateResult = null;
+        HideUpdateBanner();
+        if (_app.UpdateChecksDisabled || !_settings.Update.AutoCheck)
+        {
+            return;
+        }
+
+        _ = RunUpdateCheckAsync();
     }
 
     private AdbDeviceMonitor CreateMonitor(AdbClient adb)

@@ -10,6 +10,8 @@ public sealed class UpdateTests
 {
     private static readonly Uri Endpoint = new("https://example.test/latest");
 
+    private static readonly Uri NightlyEndpoint = new("https://example.test/releases?per_page=20");
+
     [Theory]
     [InlineData("0.6.2", 0, 6, 2, 0, null)]
     [InlineData("v0.6.2", 0, 6, 2, 0, null)]
@@ -156,6 +158,101 @@ public sealed class UpdateTests
 
         Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
         Assert.Null(result.Release);
+    }
+
+    [Fact]
+    public async Task NightlyChannel_OffersNewestNightlyBuild()
+    {
+        var json = ReleaseListJson(
+            ReleaseJson("nightly-0.7.2-nightly.20261210.6"),
+            ReleaseJson("nightly-0.7.2-nightly.20261211.7"),
+            ReleaseJson("nightly-0.7.2-nightly.20261212.8"));
+
+        var result = await CheckAsync(
+            json,
+            current: "0.7.2-nightly.20261211.7",
+            channel: UpdateChannel.Nightly);
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal("0.7.2-nightly.20261212.8", result.Release!.Version.ToString());
+        Assert.Equal("Joruvo 0.7.2-nightly.20261212.8", result.Release.Title);
+    }
+
+    [Fact]
+    public async Task NightlyChannel_IgnoresLegacyTagsWithoutVersion()
+    {
+        var json = ReleaseListJson(
+            ReleaseJson("nightly-20261214-123-1", title: "Joruvo 0.7.3-nightly.20261214.123"),
+            ReleaseJson("nightly-0.7.3-nightly.20261213.9"));
+
+        var result = await CheckAsync(
+            json,
+            current: "0.7.3-nightly.20261213.9",
+            channel: UpdateChannel.Nightly);
+
+        Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
+        Assert.Null(result.Release);
+    }
+
+    [Fact]
+    public async Task NightlyChannel_OffersNewerStableRelease()
+    {
+        var json = ReleaseListJson(
+            ReleaseJson("v0.7.1"),
+            ReleaseJson("v0.7.2"),
+            ReleaseJson("nightly-0.7.2-nightly.20261210.6"));
+
+        var result = await CheckAsync(
+            json,
+            current: "0.7.2-nightly.20261210.6",
+            channel: UpdateChannel.Nightly);
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal(JoruvoVersion.Parse("0.7.2"), result.Release!.Version);
+    }
+
+    [Fact]
+    public async Task NightlyChannel_ReportsUpToDateWhenOnlyOlderBuildsExist()
+    {
+        var json = ReleaseListJson(
+            ReleaseJson("v0.7.1"),
+            ReleaseJson("nightly-0.7.2-nightly.20261210.5"));
+
+        var result = await CheckAsync(
+            json,
+            current: "0.7.2-nightly.20261210.6",
+            channel: UpdateChannel.Nightly);
+
+        Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
+        Assert.Null(result.Release);
+    }
+
+    [Fact]
+    public async Task NightlyChannel_IgnoresDraftsAndUnversionedEntries()
+    {
+        var json = ReleaseListJson(
+            """{"tag_name":"nightly-0.9.0-nightly.20270101.1","draft":true}""",
+            """{"name":"没有标签的分条"}""",
+            ReleaseJson("nightly-0.7.3-nightly.20261215.1"));
+
+        var result = await CheckAsync(
+            json,
+            current: "0.7.2",
+            channel: UpdateChannel.Nightly);
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal("0.7.3-nightly.20261215.1", result.Release!.Version.ToString());
+    }
+
+    [Fact]
+    public async Task NightlyChannel_RejectsNonArrayPayload()
+    {
+        var result = await CheckAsync(
+            ReleaseJson("v0.7.3"),
+            channel: UpdateChannel.Nightly);
+
+        Assert.Equal(UpdateCheckStatus.Failed, result.Status);
+        Assert.Contains("格式", result.Error);
     }
 
     [Fact]
@@ -328,13 +425,21 @@ public sealed class UpdateTests
     private static async Task<UpdateCheckResult> CheckAsync(
         string json,
         HttpStatusCode? status = null,
-        string current = "0.6.2")
+        string current = "0.6.2",
+        UpdateChannel channel = UpdateChannel.Stable)
     {
         using var http = status is { } code
             ? new HttpClient(new FixedStatusHandler(code))
-            : new HttpClient(new StubHttpMessageHandler().AddText(Endpoint, json));
-        var checker = new UpdateChecker(http, Endpoint);
-        return await checker.CheckAsync(JoruvoVersion.Parse(current));
+            : new HttpClient(new StubHttpMessageHandler()
+                .AddText(Endpoint, json)
+                .AddText(NightlyEndpoint, json));
+        var checker = new UpdateChecker(http, Endpoint, NightlyEndpoint);
+        return await checker.CheckAsync(JoruvoVersion.Parse(current), channel);
+    }
+
+    private static string ReleaseListJson(params string[] releases)
+    {
+        return "[" + string.Join(",", releases) + "]";
     }
 
     private static string ReleaseJson(
@@ -343,17 +448,19 @@ public sealed class UpdateTests
         bool prerelease = false,
         string? htmlUrl = null,
         string installerName = "Joruvo-0.7.0-setup.exe",
-        string installerDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        string installerDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        string? title = null)
     {
-        var version = tag.TrimStart('v', 'V');
+        var isNightly = tag.StartsWith("nightly-", StringComparison.OrdinalIgnoreCase);
+        var version = isNightly ? tag["nightly-".Length..] : tag.TrimStart('v', 'V');
         return JsonSerializer.Serialize(new
         {
             tag_name = tag,
-            name = "Joruvo " + version,
+            name = title ?? "Joruvo " + version,
             body,
             html_url = htmlUrl ?? "https://github.com/fissssssh/joruvo/releases/tag/" + tag,
             published_at = "2026-12-01T08:00:00Z",
-            prerelease,
+            prerelease = prerelease || isNightly,
             draft = false,
             assets = new[]
             {

@@ -1037,7 +1037,7 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="更新" Style="{StaticResource SectionTitle}" />
-                                    <TextBlock Text="检查 GitHub Releases 上的新版本与安全更新。"
+                                    <TextBlock Text="按所选通道检查 GitHub Releases 上的新版本与安全更新。"
                                                Style="{StaticResource Caption}"
                                                Margin="0,2,0,0" />
                                 </StackPanel>
@@ -1064,6 +1064,24 @@
                                            FontSize="12"
                                            HorizontalAlignment="Right"
                                            VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="264" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,22,0">
+                                    <TextBlock Text="更新通道" Style="{StaticResource RowLabel}" />
+                                    <TextBlock Text="稳定版为正式发布；先行版每天从 main 构建，可能不稳定。切换通道会丢弃旧通道的检查结果并重新检查。"
+                                               Style="{StaticResource RowHelp}" />
+                                </StackPanel>
+                                <ComboBox x:Name="UpdateChannelBox"
+                                          AutomationProperties.Name="更新通道"
+                                          Style="{StaticResource DarkComboBox}"
+                                          Grid.Column="1"
+                                          VerticalAlignment="Center"
+                                          SelectionChanged="OnUpdateChannelChanged" />
                             </Grid>
 
                             <Grid Margin="0,16,0,0">
