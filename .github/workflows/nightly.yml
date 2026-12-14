@@ -8,8 +8,10 @@ name: Nightly
 # Prereleases are invisible to /releases/latest, so the stable update check never sees them.
 on:
   schedule:
-    # 10:17 UTC (18:17 Asia/Shanghai), after the working day and off the top of the hour.
-    - cron: '17 10 * * *'
+    # 18:17 Asia/Shanghai, after the working day and off the top of the hour. The timezone is
+    # explicit so the local time does not rely on a UTC conversion in this file.
+    - cron: '17 18 * * *'
+      timezone: 'Asia/Shanghai'
   workflow_dispatch:
     inputs:
       force:
