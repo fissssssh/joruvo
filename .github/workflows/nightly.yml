@@ -211,7 +211,7 @@ jobs:
           $notesPath = Join-Path $env:RUNNER_TEMP 'nightly-notes.md'
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
 
-          gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "Joruvo $version 先行版" --notes-file $notesPath
+          gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "Joruvo $version" --notes-file $notesPath
           if ($LASTEXITCODE -ne 0) {
               throw "创建先行版发布失败。"
           }
