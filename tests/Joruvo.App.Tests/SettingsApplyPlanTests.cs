@@ -93,6 +93,16 @@ public sealed class SettingsApplyPlanTests
         Assert.Equal(SettingsApplyPlan.None, EffectiveMirrorOptions.PlanFor(current, updated));
     }
 
+    [Fact]
+    public void PlanFor_TouchInjectionChange_IsStartupOnly()
+    {
+        var current = Resolve(_ => { });
+        var updated = Resolve(settings => settings.TouchInjection = "uhid");
+
+        Assert.Equal(SettingsApplyPlan.None, EffectiveMirrorOptions.PlanFor(current, updated));
+        Assert.Equal(SettingsApplyPlan.None, EffectiveMirrorOptions.PlanFor(updated, current));
+    }
+
     private static EffectiveMirrorOptions Resolve(Action<MirrorSettings> configure)
     {
         var settings = new AppSettings();

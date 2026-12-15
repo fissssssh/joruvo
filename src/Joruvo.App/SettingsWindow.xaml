@@ -695,6 +695,23 @@
                                           Checked="OnControlInputChanged"
                                           Unchecked="OnControlInputChanged" />
                             </Grid>
+
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="264" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,22,0">
+                                    <TextBlock Text="触摸注入" Style="{StaticResource RowLabel}" />
+                                    <TextBlock Text="虚拟触摸屏需要 Android 8.1+，部分机型不支持，失败时自动回退；保存后下次投屏生效。"
+                                               Style="{StaticResource RowHelp}" />
+                                </StackPanel>
+                                <ComboBox x:Name="TouchInjectionBox"
+                                          AutomationProperties.Name="触摸注入"
+                                          Style="{StaticResource DarkComboBox}"
+                                          Grid.Column="1"
+                                          VerticalAlignment="Center" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 

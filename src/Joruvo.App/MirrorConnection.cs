@@ -1,9 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using Joruvo.Core.Adb;
 using Joruvo.Core.Media;
 using Joruvo.Core.Protocol;
 using Joruvo.Core.Session;
+using Joruvo.Input;
 using Joruvo.Media;
 
 namespace Joruvo.App;
@@ -23,6 +26,168 @@ internal readonly record struct MirrorConnectionStatus(
     string Message,
     int Attempt = 0,
     TimeSpan? RetryIn = null);
+
+/// <summary>Why the virtual touch screen cannot be used for the current device session.</summary>
+internal enum UhidAvailability
+{
+    Available,
+    UnsupportedAndroid,
+    DeviceMissing,
+    DeviceAccessDenied,
+    Unknown,
+}
+
+/// <summary>
+/// Result of the one-shot adb probe run before attaching input. The probe also carries the display
+/// rotation so the UHID coordinate mapping can start correctly on the first session.
+/// </summary>
+internal readonly record struct MirrorSessionProbeResult(
+    UhidAvailability UhidStatus,
+    int ApiLevel,
+    int RotationDegrees,
+    bool RotationKnown,
+    string Detail)
+{
+    public bool IsUhidAvailable => UhidStatus == UhidAvailability.Available;
+
+    public string DescribeUhidStatus() => UhidStatus switch
+    {
+        UhidAvailability.Available => "设备支持虚拟触摸屏",
+        UhidAvailability.UnsupportedAndroid =>
+            $"Android API {ApiLevel} 低于 27（需要 Android 8.1+）",
+        UhidAvailability.DeviceMissing => "设备没有 /dev/uhid",
+        UhidAvailability.DeviceAccessDenied => "没有权限打开 /dev/uhid",
+        _ => string.IsNullOrWhiteSpace(Detail)
+            ? "无法确认设备是否支持虚拟触摸屏"
+            : Detail,
+    };
+
+    public static MirrorSessionProbeResult ProbeFailed(string detail) =>
+        new(UhidAvailability.Unknown, 0, 0, false, detail);
+}
+
+/// <summary>
+/// Parses the compact shell output used before attaching input:
+/// <c>sdk=...</c>, <c>uhid=ok|denied|missing</c> and the current display rotation.
+/// Kept pure so the fallback decision can be tested without a device.
+/// </summary>
+internal static class MirrorSessionProbe
+{
+    public const int MinimumUhidApiLevel = 27;
+
+    public const string Command =
+        "echo sdk=$(getprop ro.build.version.sdk); " +
+        "if [ -e /dev/uhid ]; then " +
+        "if [ -r /dev/uhid ] && [ -w /dev/uhid ]; then echo uhid=ok; else echo uhid=denied; fi; " +
+        "else echo uhid=missing; fi; " +
+        DisplayRotationProbe.Command;
+
+    private static readonly Regex SdkPattern = new(@"sdk=(\d+)", RegexOptions.CultureInvariant);
+
+    public static MirrorSessionProbeResult Parse(string? output)
+    {
+        var text = output ?? string.Empty;
+        var api = ParseApiLevel(text);
+        var status = ParseUhidStatus(text, api);
+        var rotationKnown = DisplayRotationProbe.TryParse(text, out var rotation);
+        return new MirrorSessionProbeResult(
+            status,
+            api ?? 0,
+            rotationKnown ? rotation : 0,
+            rotationKnown,
+            string.Empty);
+    }
+
+    private static int? ParseApiLevel(string output)
+    {
+        var match = SdkPattern.Match(output);
+        return match.Success &&
+               int.TryParse(match.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var api)
+            ? api
+            : null;
+    }
+
+    private static UhidAvailability ParseUhidStatus(string output, int? api)
+    {
+        if (api is int level && level < MinimumUhidApiLevel)
+        {
+            return UhidAvailability.UnsupportedAndroid;
+        }
+
+        if (output.Contains("uhid=ok", StringComparison.OrdinalIgnoreCase))
+        {
+            // Without a readable API level the 8.1+ requirement cannot be confirmed.
+            return api is null ? UhidAvailability.Unknown : UhidAvailability.Available;
+        }
+
+        if (output.Contains("uhid=missing", StringComparison.OrdinalIgnoreCase))
+        {
+            return UhidAvailability.DeviceMissing;
+        }
+
+        if (output.Contains("uhid=denied", StringComparison.OrdinalIgnoreCase))
+        {
+            return UhidAvailability.DeviceAccessDenied;
+        }
+
+        return UhidAvailability.Unknown;
+    }
+}
+
+/// <summary>Reads the current display rotation (Surface.ROTATION_*) from dumpsys output.</summary>
+internal static class DisplayRotationProbe
+{
+    public const string Command =
+        "dumpsys input | grep -E 'SurfaceOrientation' || " +
+        "dumpsys display | grep -E 'mCurrentOrientation' || true";
+
+    private static readonly Regex SurfaceOrientationPattern =
+        new(@"SurfaceOrientation\s*:\s*([0-3])", RegexOptions.CultureInvariant);
+
+    private static readonly Regex CurrentOrientationPattern =
+        new(@"mCurrentOrientation\s*=\s*([0-3])", RegexOptions.CultureInvariant);
+
+    public static bool TryParse(string? output, out int degrees)
+    {
+        degrees = 0;
+        if (string.IsNullOrEmpty(output))
+        {
+            return false;
+        }
+
+        var match = SurfaceOrientationPattern.Match(output);
+        if (!match.Success)
+        {
+            match = CurrentOrientationPattern.Match(output);
+        }
+
+        if (!match.Success ||
+            !int.TryParse(match.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rotation))
+        {
+            return false;
+        }
+
+        degrees = rotation switch
+        {
+            1 => 90,
+            2 => 180,
+            3 => 270,
+            _ => 0,
+        };
+        return true;
+    }
+}
+
+/// <summary>Confirms that the UHID device appeared in Android's input device list.</summary>
+internal static class UhidDeviceProbe
+{
+    public const string Command =
+        "dumpsys input | grep -i '" + UhidTouchDevice.DeviceName + "' || true";
+
+    public static bool ContainsDevice(string? output) =>
+        !string.IsNullOrWhiteSpace(output) &&
+        output.Contains(UhidTouchDevice.DeviceName, StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>
 /// Owns one device mirror session and its self-healing loop: connect, decode/play, watch for

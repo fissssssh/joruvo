@@ -76,6 +76,7 @@ public partial class SettingsWindow : Window
                  {
                      MaxSizeBox, MaxFpsBox, BitrateBox, AudioCodecBox, AudioSourceBox,
                      AudioBitrateBox, AudioBufferBox, VolumeBox, TunnelBox, DecodeBox, RendererBox,
+                     TouchInjectionBox,
                  })
         {
             box.SelectionChanged += OnOptionChanged;
@@ -260,6 +261,10 @@ public partial class SettingsWindow : Window
         AddOption(RendererBox, "swapchain", "交换链（无边框全屏，低延迟，推荐）");
         AddOption(RendererBox, "d3dimage", "D3DImage（窗口 / 远程桌面兼容）");
 
+        TouchInjectionBox.Items.Clear();
+        AddOption(TouchInjectionBox, MirrorSettings.DefaultTouchInjection, "SDK 注入（默认）");
+        AddOption(TouchInjectionBox, "uhid", "虚拟触摸屏（UHID）");
+
         UpdateChannelBox.Items.Clear();
         AddOption(UpdateChannelBox, UpdateChannel.Stable, DescribeUpdateChannel(UpdateChannel.Stable));
         AddOption(UpdateChannelBox, UpdateChannel.Nightly, DescribeUpdateChannel(UpdateChannel.Nightly));
@@ -294,6 +299,7 @@ public partial class SettingsWindow : Window
             SelectOption(TunnelBox, settings.TunnelForward, settings.TunnelForward ? "强制 adb forward" : "自动（优先 adb reverse）");
             SelectOption(DecodeBox, settings.SoftwareDecode, settings.SoftwareDecode ? "强制软解" : "自动（优先硬解）");
             SelectOption(RendererBox, settings.Renderer, settings.Renderer);
+            SelectOption(TouchInjectionBox, settings.TouchInjection, settings.TouchInjection);
 
             AudioToggle.IsChecked = settings.Audio;
             MuteToggle.IsChecked = settings.Muted;
@@ -353,6 +359,7 @@ public partial class SettingsWindow : Window
             ClipboardAutosync = ClipboardToggle.IsChecked == true,
             ShowTouches = ShowTouchesToggle.IsChecked == true,
             Control = ControlToggle.IsChecked == true,
+            TouchInjection = GetValue(TouchInjectionBox, MirrorSettings.DefaultTouchInjection),
             KeymapEnabled = KeymapToggle.IsChecked == true,
             KeymapAutoSwitch = false,
             KeymapDirectory = string.IsNullOrWhiteSpace(KeymapDirectoryBox.Text)
@@ -677,6 +684,7 @@ public partial class SettingsWindow : Window
             : form.KeymapEnabled
                 ? "键位映射优先"
                 : "直控键鼠";
+        var touch = form.TouchInjection == "uhid" ? "虚拟触摸屏（UHID）" : "SDK 注入";
         var keymap = !form.Control || !form.KeymapEnabled
             ? string.Empty
             : SelectedKeymapProfile() is { } profile
@@ -687,7 +695,8 @@ public partial class SettingsWindow : Window
             ? "保存后本地音频立即生效，勾选“立即应用”会重连以应用视频参数。"
             : "保存后在新投屏中生效。";
         EffectiveHint.Text =
-            "本次配置预览：" + form.Describe() + $" · {renderer} · {window}{localAudio} · 输入 {input}{keymap}。" + apply;
+            "本次配置预览：" + form.Describe() +
+            $" · {renderer} · {window}{localAudio} · 输入 {input} · 触摸 {touch}{keymap}。" + apply;
     }
 
     private void OnUpdateChannelChanged(object sender, SelectionChangedEventArgs e)

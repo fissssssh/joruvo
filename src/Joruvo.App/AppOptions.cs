@@ -84,6 +84,12 @@ public sealed class AppOptions
     /// <summary>null = use the settings page value; open the scrcpy control socket.</summary>
     public bool? Control { get; private init; }
 
+    /// <summary>
+    /// null = use the settings page value; <c>sdk</c> sends INJECT_TOUCH_EVENT, <c>uhid</c> uses a
+    /// virtual touchscreen. Unknown values are treated as not specified.
+    /// </summary>
+    public string? TouchInjection { get; private init; }
+
     /// <summary>null = use the settings page value; enable the keymap layer.</summary>
     public bool? Keymap { get; private init; }
 
@@ -149,6 +155,7 @@ public sealed class AppOptions
             Hud = GetChoiceArg(args, "--hud", "--no-hud"),
             VSync = GetChoiceArg(args, "--vsync", "--no-vsync"),
             Control = GetChoiceArg(args, "--control", "--no-control"),
+            TouchInjection = GetTouchInjectionArg(args),
             Keymap = GetChoiceArg(args, "--keymap", "--no-keymap"),
             KeymapAutoSwitch = GetChoiceArg(args, "--keymap-auto", "--no-keymap-auto"),
             KeymapDirectory = GetArg(args, "--keymap-dir"),
@@ -199,6 +206,18 @@ public sealed class AppOptions
     private static bool HasArg(string[] args, string name)
     {
         return args.Any(argument => string.Equals(argument, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Reads --inject. Unknown values are ignored (null) so the persisted settings stay in effect
+    /// instead of failing the whole launch.
+    /// </summary>
+    private static string? GetTouchInjectionArg(string[] args)
+    {
+        var value = GetArg(args, "--inject")?.Trim().ToLowerInvariant();
+        return value is not null && Array.IndexOf(MirrorSettings.TouchInjections, value) >= 0
+            ? value
+            : null;
     }
 
     /// <summary>Reads a pair of opposite flags; returns null when neither is present.</summary>

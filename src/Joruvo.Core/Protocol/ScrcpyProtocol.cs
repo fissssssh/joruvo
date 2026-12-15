@@ -30,6 +30,15 @@ public static class ScrcpyProtocol
     /// <summary>Maximum UTF-8 payload of a SET_CLIPBOARD message (256 KiB minus its header).</summary>
     public const int MaxClipboardTextLength = MaxControlMessageSize - 14;
 
+    /// <summary>Maximum UTF-8 length of a UHID device name; the wire field is one byte, capped at 127.</summary>
+    public const int UhidMaxNameLength = 127;
+
+    /// <summary>Linux UHID_DATA_MAX: maximum size of a UHID report descriptor.</summary>
+    public const int UhidMaxDescriptorSize = 4096;
+
+    /// <summary>Linux UHID_DATA_MAX: maximum size of one UHID input report.</summary>
+    public const int UhidMaxReportSize = 4096;
+
     /// <summary>Sequence value that asks the server to skip the clipboard acknowledgement.</summary>
     public const ulong SequenceInvalid = 0;
 

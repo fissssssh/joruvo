@@ -153,6 +153,12 @@ public partial class MainWindow : Window
     private bool _fitToWorkArea;
     private Rect _preFitBounds;
 
+    // UHID touch injection: the rotation and attach generations prevent a slow adb probe from
+    // applying its result to a newer session.
+    private int _displayRotationDegrees;
+    private int _inputAttachGeneration;
+    private int _rotationProbeGeneration;
+
     public MainWindow(AppOptions options, string? serial, string adbPath, string? deviceLabel)
     {
         InitializeComponent();
@@ -396,6 +402,7 @@ public partial class MainWindow : Window
     private void OnVideoSessionChanged(VideoSession session)
     {
         AppendLog($"video session {session.Width}x{session.Height}");
+        QueueDisplayRotationRefresh();
         if (_keymapEditing)
         {
             KeymapEditLayer.SetVideoSize((session.Width, session.Height));
@@ -543,12 +550,20 @@ public partial class MainWindow : Window
         _connection.Start();
     }
 
-    private void OnDeviceConnected(string name)
+    private async void OnDeviceConnected(string name)
     {
         _origin = name;
         Title = "Joruvo · " + _origin;
         AppendLog("device: " + name);
-        AttachInput();
+        try
+        {
+            await AttachInputAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog("输入：初始化触摸注入失败 — " + ex);
+            ShowToast("键鼠控制初始化失败，请查看日志（F2）", 6);
+        }
     }
 
     /// <summary>
@@ -623,8 +638,13 @@ public partial class MainWindow : Window
         ErrorOverlay.Visibility != Visibility.Visible &&
         LoadingPanel.Visibility != Visibility.Visible;
 
-    private void AttachInput()
+    private async Task AttachInputAsync()
     {
+        if (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
         if (_connection?.Control is not { } control)
         {
             // A restarted session may run without a control channel (control injection disabled in
@@ -638,6 +658,100 @@ public partial class MainWindow : Window
             return;
         }
 
+        var generation = ++_inputAttachGeneration;
+        var probe = MirrorSessionProbeResult.ProbeFailed(string.Empty);
+        if (TouchInjectionPolicy.IsUhidRequested(_effective.TouchInjection))
+        {
+            AppendLog("输入：正在探测虚拟触摸屏支持…");
+            var serial = _connection.ActiveSerial ?? _serial;
+            try
+            {
+                probe = await ProbeSessionAsync(serial, _cts.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (generation != _inputAttachGeneration || _cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (_connection?.Control is not { } current || !ReferenceEquals(current, control))
+            {
+                return;
+            }
+
+            if (probe.RotationKnown)
+            {
+                // Apply before attaching so the UHID device starts with the right mapping; the mode
+                // line below the attach already tells the user which path is active.
+                ApplyDisplayRotation(probe.RotationDegrees, log: false);
+            }
+        }
+
+        if (_input.IsActive && _input.IsAttachedTo(control))
+        {
+            return;
+        }
+
+        AttachInput(control, probe);
+        if (_input.IsUhidInjectionActive)
+        {
+            if (!probe.RotationKnown)
+            {
+                // The combined probe could not read the rotation; retry now that the device is
+                // attached, instead of waiting for the next video session change.
+                QueueDisplayRotationRefresh();
+            }
+
+            // UHID_CREATE is asynchronous on the device side. Confirm once that Android actually
+            // registered the device; if not, touch would otherwise do nothing for this session.
+            _ = ConfirmUhidDeviceAsync(control, generation);
+        }
+    }
+
+    /// <summary>Runs the combined API/device-node/rotation probe over the live adb session.</summary>
+    private async Task<MirrorSessionProbeResult> ProbeSessionAsync(
+        string? serial,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(serial))
+        {
+            return MirrorSessionProbeResult.ProbeFailed("无法确定设备序列号");
+        }
+
+        try
+        {
+            var adb = new AdbClient(_adbPath);
+            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            probeCts.CancelAfter(TimeSpan.FromSeconds(6));
+            var output = await adb.ShellAsync(serial, MirrorSessionProbe.Command, probeCts.Token)
+                .ConfigureAwait(true);
+            return MirrorSessionProbe.Parse(output);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return MirrorSessionProbeResult.ProbeFailed("探测超时（6 秒）");
+        }
+        catch (Exception ex)
+        {
+            return MirrorSessionProbeResult.ProbeFailed(ex.Message);
+        }
+    }
+
+    private void AttachInput(ControlChannel control, MirrorSessionProbeResult sessionProbe)
+    {
+        if (_connection?.Control is not { } current || !ReferenceEquals(current, control))
+        {
+            return;
+        }
+
         var dpi = VisualTreeHelper.GetDpi(this);
         try
         {
@@ -645,6 +759,7 @@ public partial class MainWindow : Window
                 control,
                 _hwndSource,
                 _effective,
+                sessionProbe,
                 _videoPixelSize.Width,
                 _videoPixelSize.Height,
                 RootGrid.ActualWidth,
@@ -671,8 +786,70 @@ public partial class MainWindow : Window
         ShowToast("键鼠控制已启用 · F1 查看快捷键 · Ctrl+Shift+T 工具栏", 4);
     }
 
+    private async Task ConfirmUhidDeviceAsync(ControlChannel control, int attachGeneration)
+    {
+        try
+        {
+            // Give the control writer and the kernel time to register the device before asking
+            // Android's input service for the device list.
+            await Task.Delay(TimeSpan.FromMilliseconds(1500), _cts.Token).ConfigureAwait(true);
+            if (attachGeneration != _inputAttachGeneration || _cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (_connection?.Control is not { } current || !ReferenceEquals(current, control) ||
+                !_input.IsAttachedTo(control) || !_input.IsUhidInjectionActive)
+            {
+                return;
+            }
+
+            var serial = _connection.ActiveSerial ?? _serial;
+            if (string.IsNullOrWhiteSpace(serial))
+            {
+                _input.FallbackToSdkInjection("无法确定设备序列号，无法确认虚拟触摸屏");
+                return;
+            }
+
+            var adb = new AdbClient(_adbPath);
+            using var confirmCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            confirmCts.CancelAfter(TimeSpan.FromSeconds(6));
+            var output = await adb.ShellAsync(serial, UhidDeviceProbe.Command, confirmCts.Token)
+                .ConfigureAwait(true);
+            if (attachGeneration != _inputAttachGeneration)
+            {
+                return;
+            }
+
+            if (UhidDeviceProbe.ContainsDevice(output))
+            {
+                AppendLog("输入：虚拟触摸屏已就绪（Joruvo Touch）");
+                return;
+            }
+
+            _input.FallbackToSdkInjection("设备输入设备列表中未出现 Joruvo Touch");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_cts.IsCancellationRequested && attachGeneration == _inputAttachGeneration)
+            {
+                _input.FallbackToSdkInjection("确认虚拟触摸屏超时");
+            }
+        }
+        catch (Exception ex)
+        {
+            if (attachGeneration == _inputAttachGeneration && !_cts.IsCancellationRequested)
+            {
+                _input.FallbackToSdkInjection("无法确认虚拟触摸屏：" + ex.Message);
+            }
+        }
+    }
+
     private void DetachInput()
     {
+        _inputAttachGeneration++;
+        _rotationProbeGeneration++;
+
         if (!_input.IsActive)
         {
             return;
@@ -692,6 +869,83 @@ public partial class MainWindow : Window
 
         var dpi = VisualTreeHelper.GetDpi(this);
         _input.SetSurface(RootGrid.ActualWidth, RootGrid.ActualHeight, dpi.DpiScaleX, dpi.DpiScaleY);
+    }
+
+    private void ApplyDisplayRotation(int degrees, bool log)
+    {
+        if (degrees is not (0 or 90 or 180 or 270) || _displayRotationDegrees == degrees)
+        {
+            return;
+        }
+
+        _displayRotationDegrees = degrees;
+        _input.SetDisplayRotation(degrees);
+        if (log)
+        {
+            AppendLog($"输入：显示旋转 {degrees}°（UHID 坐标映射）");
+        }
+    }
+
+    /// <summary>
+    /// Refreshes the rotation in the background when a new video session starts (also called after
+    /// a rotation changes the encoded frame size). Only the UHID path needs it.
+    /// </summary>
+    private void QueueDisplayRotationRefresh()
+    {
+        if (_connection?.Control is not { } control ||
+            _cts.IsCancellationRequested ||
+            !_input.IsUhidInjectionActive ||
+            !TouchInjectionPolicy.IsUhidRequested(_effective.TouchInjection))
+        {
+            return;
+        }
+
+        var serial = _connection.ActiveSerial ?? _serial;
+        if (string.IsNullOrWhiteSpace(serial))
+        {
+            return;
+        }
+
+        var generation = ++_rotationProbeGeneration;
+        _ = RefreshDisplayRotationAsync(control, serial, generation);
+    }
+
+    private async Task RefreshDisplayRotationAsync(
+        ControlChannel control,
+        string serial,
+        int generation)
+    {
+        try
+        {
+            var adb = new AdbClient(_adbPath);
+            var output = await adb.ShellAsync(serial, DisplayRotationProbe.Command, _cts.Token)
+                .ConfigureAwait(true);
+            if (generation != _rotationProbeGeneration || _cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (_connection?.Control is not { } current || !ReferenceEquals(current, control))
+            {
+                return;
+            }
+
+            if (DisplayRotationProbe.TryParse(output, out var degrees))
+            {
+                ApplyDisplayRotation(degrees, log: true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closing or session restart.
+        }
+        catch (Exception ex)
+        {
+            if (generation == _rotationProbeGeneration)
+            {
+                AppendLog($"输入：读取显示旋转失败，继续使用 {_displayRotationDegrees}°（{ex.Message}）");
+            }
+        }
     }
 
     /// <summary>Foreground package probe for automatic keymap switching (M5); null while disconnected.</summary>

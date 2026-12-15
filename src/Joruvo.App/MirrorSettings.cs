@@ -17,6 +17,7 @@ public sealed class MirrorSettings
     public const int DefaultAudioBitRate = 128_000;
     public const int DefaultAudioBufferMs = 100;
     public const string DefaultRenderer = "swapchain";
+    public const string DefaultTouchInjection = "sdk";
 
     public static readonly string[] VideoCodecs = ["h264", "h265", "av1"];
 
@@ -26,6 +27,9 @@ public sealed class MirrorSettings
 
     /// <summary>Video presentation path: swap chain (fullscreen) or D3DImage (window fallback).</summary>
     public static readonly string[] Renderers = ["swapchain", "d3dimage"];
+
+    /// <summary>Touch injection path: scrcpy SDK events (default) or a UHID virtual touchscreen.</summary>
+    public static readonly string[] TouchInjections = ["sdk", "uhid"];
 
     /// <summary>Longest side in pixels; 0 keeps the device resolution.</summary>
     public int MaxSize { get; set; } = DefaultMaxSize;
@@ -67,6 +71,12 @@ public sealed class MirrorSettings
 
     /// <summary>Open the scrcpy control socket and inject keyboard/mouse input (M4).</summary>
     public bool Control { get; set; } = true;
+
+    /// <summary>
+    /// Touch injection path: <c>sdk</c> sends INJECT_TOUCH_EVENT (default), <c>uhid</c> uses a
+    /// virtual touchscreen. Applied when the next mirror session starts.
+    /// </summary>
+    public string TouchInjection { get; set; } = DefaultTouchInjection;
 
     /// <summary>false = adb reverse (default), true = adb forward.</summary>
     public bool TunnelForward { get; set; }
@@ -130,6 +140,7 @@ public sealed class MirrorSettings
             ClipboardAutosync = ClipboardAutosync,
             ShowTouches = ShowTouches,
             Control = Control,
+            TouchInjection = TouchInjection,
             TunnelForward = TunnelForward,
             SoftwareDecode = SoftwareDecode,
             Renderer = Renderer,
@@ -173,6 +184,7 @@ public sealed class MirrorSettings
         AudioBufferMs = Math.Clamp(AudioBufferMs, 40, 500);
         VolumePercent = Math.Clamp(VolumePercent, 0, 100);
         Renderer = NormalizeChoice(Renderer, Renderers, DefaultRenderer);
+        TouchInjection = NormalizeChoice(TouchInjection, TouchInjections, DefaultTouchInjection);
         KeymapDirectory = string.IsNullOrWhiteSpace(KeymapDirectory) ? null : KeymapDirectory.Trim();
         KeymapProfile = string.IsNullOrWhiteSpace(KeymapProfile) ? null : KeymapProfile.Trim();
     }
