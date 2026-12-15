@@ -150,6 +150,54 @@ public static class ControlMessageWriter
         return [(byte)ControlMessageType.ResetVideo];
     }
 
+    public static byte[] UhidCreate(
+        ushort id,
+        ushort vendorId,
+        ushort productId,
+        string name,
+        ReadOnlySpan<byte> descriptor)
+    {
+        if (descriptor.Length > ScrcpyProtocol.UhidMaxDescriptorSize)
+        {
+            throw new ArgumentOutOfRangeException(nameof(descriptor));
+        }
+
+        var nameBytes = Utf8Text.TruncateBytes(name, ScrcpyProtocol.UhidMaxNameLength);
+        var buffer = new byte[10 + nameBytes.Length + descriptor.Length];
+        buffer[0] = (byte)ControlMessageType.UhidCreate;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(1), id);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(3), vendorId);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(5), productId);
+        buffer[7] = (byte)nameBytes.Length;
+        nameBytes.CopyTo(buffer.AsSpan(8));
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(8 + nameBytes.Length), (ushort)descriptor.Length);
+        descriptor.CopyTo(buffer.AsSpan(10 + nameBytes.Length));
+        return buffer;
+    }
+
+    public static byte[] UhidInput(ushort id, ReadOnlySpan<byte> data)
+    {
+        if (data.Length > ScrcpyProtocol.UhidMaxReportSize)
+        {
+            throw new ArgumentOutOfRangeException(nameof(data));
+        }
+
+        var buffer = new byte[5 + data.Length];
+        buffer[0] = (byte)ControlMessageType.UhidInput;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(1), id);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(3), (ushort)data.Length);
+        data.CopyTo(buffer.AsSpan(5));
+        return buffer;
+    }
+
+    public static byte[] UhidDestroy(ushort id)
+    {
+        var buffer = new byte[3];
+        buffer[0] = (byte)ControlMessageType.UhidDestroy;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(1), id);
+        return buffer;
+    }
+
     private static ushort PressureToU16(float pressure)
     {
         var value = Math.Clamp(pressure, 0f, 1f) * 65535f;

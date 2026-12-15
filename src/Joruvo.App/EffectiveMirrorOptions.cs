@@ -39,6 +39,7 @@ public sealed record EffectiveMirrorOptions(
     bool ClipboardAutosync,
     bool ShowTouches,
     bool Control,
+    string TouchInjection,
     bool TunnelForward,
     bool SoftwareDecode,
     string Renderer,
@@ -76,6 +77,7 @@ public sealed record EffectiveMirrorOptions(
         merged.ShowHud = options.Hud ?? mirror.ShowHud;
         merged.VSync = options.VSync ?? mirror.VSync;
         merged.Control = options.Control ?? mirror.Control;
+        merged.TouchInjection = options.TouchInjection ?? mirror.TouchInjection;
         merged.KeymapEnabled = options.Keymap ?? mirror.KeymapEnabled;
         merged.KeymapAutoSwitch = options.KeymapAutoSwitch ?? mirror.KeymapAutoSwitch;
         merged.KeymapDirectory = options.KeymapDirectory ?? mirror.KeymapDirectory;
@@ -106,6 +108,7 @@ public sealed record EffectiveMirrorOptions(
             ClipboardAutosync: merged.ClipboardAutosync,
             ShowTouches: merged.ShowTouches,
             Control: merged.Control,
+            TouchInjection: merged.TouchInjection,
             TunnelForward: merged.TunnelForward,
             SoftwareDecode: merged.SoftwareDecode,
             Renderer: merged.Renderer,
@@ -148,7 +151,11 @@ public sealed record EffectiveMirrorOptions(
                Muted == other.Muted;
     }
 
-    /// <summary>True when the local (no reconnect) input behavior is unchanged.</summary>
+    /// <summary>
+    /// True when the local (no reconnect) input behavior is unchanged. TouchInjection is excluded
+    /// on purpose: switching the injection path takes effect on the next mirror session, so it must
+    /// not request a live update or a reconnect.
+    /// </summary>
     public bool HasSameInputOptions(EffectiveMirrorOptions other)
     {
         return KeymapEnabled == other.KeymapEnabled &&
@@ -183,7 +190,9 @@ public sealed record EffectiveMirrorOptions(
             return SettingsApplyPlan.Live;
         }
 
-        // Only startup-only flags (e.g. StartFullscreen) changed.
+        // Only startup-only flags changed (e.g. StartFullscreen, TouchInjection). TouchInjection is
+        // intentionally absent from the stream and input comparisons: the injection path is fixed
+        // when a mirror session starts, so a change applies to the next session without reconnecting.
         return SettingsApplyPlan.None;
     }
 

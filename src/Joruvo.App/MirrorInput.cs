@@ -28,7 +28,9 @@ internal sealed class MirrorInput : IDisposable
 
     private InputRouter? _router;
     private ClipboardSynchronizer? _clipboard;
-    private ControlChannelSink? _sink;
+    private IInputSink? _sink;
+    private IClipboardSink? _clipboardSink;
+    private UhidInjectionSink? _uhidSink;
     private ControlChannel? _channel;
     private RawMouseInput? _rawInput;
     private RawKeyboardInput? _rawKeyboard;
@@ -54,6 +56,7 @@ internal sealed class MirrorInput : IDisposable
 
     private int _videoWidth;
     private int _videoHeight;
+    private int _displayRotationDegrees;
     private double _surfaceWidthDip;
     private double _surfaceHeightDip;
     private double _dpiX = 1;
@@ -248,6 +251,7 @@ internal sealed class MirrorInput : IDisposable
         ControlChannel channel,
         HwndSource? source,
         EffectiveMirrorOptions options,
+        MirrorSessionProbeResult sessionProbe,
         int videoWidth,
         int videoHeight,
         double surfaceWidthDip,
@@ -256,10 +260,44 @@ internal sealed class MirrorInput : IDisposable
         double dpiY)
     {
         ArgumentNullException.ThrowIfNull(channel);
+        ArgumentNullException.ThrowIfNull(options);
         Detach();
 
         _channel = channel;
-        _sink = new ControlChannelSink(channel);
+        var controlSink = new ControlChannelSink(channel);
+        _sink = controlSink;
+        _clipboardSink = controlSink;
+
+        var injection = TouchInjectionPolicy.Choose(options.TouchInjection, sessionProbe);
+        if (injection.Sink == TouchInjectionSink.Uhid)
+        {
+            try
+            {
+                var uhid = new UhidInputSink(channel);
+                if (uhid.CreateDevice())
+                {
+                    var wrapper = new UhidInjectionSink(controlSink, uhid);
+                    wrapper.SetDisplayRotation(_displayRotationDegrees);
+                    _uhidSink = wrapper;
+                    _sink = wrapper;
+                    _clipboardSink = wrapper;
+                }
+                else
+                {
+                    injection = new TouchInjectionChoice(
+                        TouchInjectionSink.Sdk,
+                        TouchInjectionPolicy.FallbackLog("创建虚拟触摸屏失败"));
+                }
+            }
+            catch (Exception ex)
+            {
+                injection = new TouchInjectionChoice(
+                    TouchInjectionSink.Sdk,
+                    TouchInjectionPolicy.FallbackLog("创建虚拟触摸屏失败：" + ex.Message));
+            }
+        }
+
+        _log(injection.LogMessage);
         _router = new InputRouter(_sink, new InputRouterOptions
         {
             // Direct input (no active keymap profile) gets every native kind. AttachKeymap and
@@ -267,7 +305,7 @@ internal sealed class MirrorInput : IDisposable
             NativeFallback = NativeInputKinds.All,
         });
         _directInput = true;
-        _clipboard = new ClipboardSynchronizer(_sink, line => _log("input: " + line));
+        _clipboard = new ClipboardSynchronizer(_clipboardSink, line => _log("input: " + line));
         _deviceMessageHandler = OnDeviceMessage;
         channel.DeviceMessageReceived += _deviceMessageHandler;
 
@@ -326,6 +364,22 @@ internal sealed class MirrorInput : IDisposable
             _router.ReleaseAll();
         }
 
+        // The virtual device must be destroyed before the control channel goes away. If input had
+        // already fallen back, this is a harmless no-op.
+        if (_uhidSink is { } uhidSink)
+        {
+            try
+            {
+                uhidSink.Device.DestroyDevice();
+            }
+            catch (Exception ex)
+            {
+                _log("输入：销毁虚拟触摸屏失败：" + ex.Message);
+            }
+
+            _uhidSink = null;
+        }
+
         if (_channel is not null && _deviceMessageHandler is not null)
         {
             _channel.DeviceMessageReceived -= _deviceMessageHandler;
@@ -351,6 +405,7 @@ internal sealed class MirrorInput : IDisposable
         _router = null;
         _clipboard = null;
         _sink = null;
+        _clipboardSink = null;
         _channel = null;
         _deviceMessageHandler = null;
         _lastHostClipboard = null;
@@ -1014,6 +1069,56 @@ internal sealed class MirrorInput : IDisposable
         _dpiY = dpiY > 0 ? dpiY : 1;
     }
 
+    /// <summary>True while touch events are really going through the UHID device.</summary>
+    public bool IsUhidInjectionActive => _uhidSink is { UsesUhid: true };
+
+    /// <summary>
+    /// Passes the current display rotation (0, 90, 180 or 270 degrees) to the virtual touch screen.
+    /// The value is kept while SDK injection is active and applied when a later UHID device is made.
+    /// </summary>
+    public void SetDisplayRotation(int degrees)
+    {
+        if (degrees is not (0 or 90 or 180 or 270))
+        {
+            _log("输入：忽略无效的显示旋转 " + degrees);
+            return;
+        }
+
+        _displayRotationDegrees = degrees;
+        _uhidSink?.SetDisplayRotation(degrees);
+    }
+
+    /// <summary>
+    /// Switches touch injection from the virtual device to the regular scrcpy control path without
+    /// recreating the input stack. Used when the device never showed up after UHID_CREATE.
+    /// Keyboard, mouse buttons, wheel and clipboard always stay on the regular channel.
+    /// </summary>
+    public bool FallbackToSdkInjection(string reason)
+    {
+        if (_uhidSink is not { UsesUhid: true } uhidSink)
+        {
+            return false;
+        }
+
+        // Lift every pointer through the old path before switching; otherwise the router and the
+        // device would disagree about which touches are still held.
+        _keymap?.ReleaseAll();
+        _router?.ReleaseAll();
+        try
+        {
+            uhidSink.Device.ReleaseAll();
+            uhidSink.Device.DestroyDevice();
+        }
+        catch (Exception ex)
+        {
+            _log("输入：销毁虚拟触摸屏失败：" + ex.Message);
+        }
+
+        uhidSink.FallbackToSdk();
+        _log(TouchInjectionPolicy.FallbackLog(reason));
+        return true;
+    }
+
     public bool MouseDown(PointerButton button, Point point)
     {
         if (!TryMap(point, out var x, out var y, out var inside))
@@ -1156,6 +1261,7 @@ internal sealed class MirrorInput : IDisposable
     {
         _keymap?.ReleaseAll();
         _router?.ReleaseAll();
+        _uhidSink?.ReleaseAll();
         _rawKeyboard?.Reset();
         _window.ReleaseMouseCapture();
     }
@@ -1545,9 +1651,111 @@ internal sealed class MirrorInput : IDisposable
         Detach();
     }
 
+    /// <summary>
+    /// Wraps both touch paths so a post-create confirmation can switch to the regular control
+    /// channel in place. The router and keymap runtime keep their sink reference; non-touch input
+    /// always goes to the original control channel.
+    /// </summary>
+    private sealed class UhidInjectionSink : IInputSink, IClipboardSink
+    {
+        private readonly IInputSink _sdk;
+        private readonly IClipboardSink _sdkClipboard;
+        private readonly UhidInputSink _uhid;
+        private IInputSink _touch;
+
+        public UhidInjectionSink(ControlChannelSink sdk, UhidInputSink uhid)
+        {
+            _sdk = sdk ?? throw new ArgumentNullException(nameof(sdk));
+            _sdkClipboard = sdk;
+            _uhid = uhid ?? throw new ArgumentNullException(nameof(uhid));
+            _touch = uhid;
+        }
+
+        public bool UsesUhid { get; private set; } = true;
+
+        public UhidInputSink Device => _uhid;
+
+        public void FallbackToSdk()
+        {
+            _touch = _sdk;
+            UsesUhid = false;
+        }
+
+        public bool ReleaseAll() => _uhid.ReleaseAll();
+
+        public void SetDisplayRotation(int degrees) => _uhid.SetDisplayRotation(degrees);
+
+        public void Touch(
+            MotionAction action,
+            long pointerId,
+            int x,
+            int y,
+            int frameWidth,
+            int frameHeight,
+            MotionButton buttons,
+            MotionButton actionButton,
+            bool droppable)
+        {
+            _touch.Touch(action, pointerId, x, y, frameWidth, frameHeight, buttons, actionButton, droppable);
+        }
+
+        public void Key(KeyEventAction action, int androidKeyCode, uint repeat, MetaState metaState) =>
+            _sdk.Key(action, androidKeyCode, repeat, metaState);
+
+        public void Scroll(int x, int y, int frameWidth, int frameHeight, float horizontal, float vertical) =>
+            _sdk.Scroll(x, y, frameWidth, frameHeight, horizontal, vertical);
+
+        public void Back(KeyEventAction action) => _sdk.Back(action);
+
+        public void GetClipboard(CopyKey copyKey) => _sdk.GetClipboard(copyKey);
+
+        public void Command(ControlMessageType command) => _sdk.Command(command);
+
+        public void SetDisplayPower(bool on) => _sdk.SetDisplayPower(on);
+
+        public void SetClipboard(ulong sequence, bool paste, string text) =>
+            _sdkClipboard.SetClipboard(sequence, paste, text);
+    }
+
     [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
     private static extern uint timeBeginPeriod(uint period);
 
     [DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
     private static extern uint timeEndPeriod(uint period);
+}
+
+/// <summary>Touch path selected for one session.</summary>
+internal enum TouchInjectionSink
+{
+    Sdk,
+    Uhid,
+}
+
+/// <summary>Selected touch path plus the user-visible log line explaining it.</summary>
+internal readonly record struct TouchInjectionChoice(TouchInjectionSink Sink, string LogMessage);
+
+/// <summary>Pure selection/fallback policy, testable without a window or a device.</summary>
+internal static class TouchInjectionPolicy
+{
+    public const string FallbackMessage = "输入：虚拟触摸屏不可用，已回退到 SDK 注入";
+
+    public static bool IsUhidRequested(string? configured) =>
+        string.Equals(configured, "uhid", StringComparison.OrdinalIgnoreCase);
+
+    public static TouchInjectionChoice Choose(string? configured, MirrorSessionProbeResult probe)
+    {
+        if (!IsUhidRequested(configured))
+        {
+            return new TouchInjectionChoice(TouchInjectionSink.Sdk, "输入：触摸注入 = SDK 注入");
+        }
+
+        return probe.IsUhidAvailable
+            ? new TouchInjectionChoice(TouchInjectionSink.Uhid, "输入：触摸注入 = 虚拟触摸屏（UHID）")
+            : new TouchInjectionChoice(TouchInjectionSink.Sdk, FallbackLog(probe.DescribeUhidStatus()));
+    }
+
+    public static string FallbackLog(string detail) =>
+        FallbackMessage +
+        "（" + detail + "）。可在 设置 → 控制与输入 改用“SDK 注入”，" +
+        "或换用支持 Android 8.1+ 且可打开 /dev/uhid 的设备。";
 }

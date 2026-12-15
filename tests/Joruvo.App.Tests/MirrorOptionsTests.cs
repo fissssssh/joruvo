@@ -84,6 +84,47 @@ public sealed class MirrorOptionsTests
     }
 
     [Fact]
+    public void TouchInjection_DefaultsToSdk()
+    {
+        Assert.Equal("sdk", new MirrorSettings().TouchInjection);
+        Assert.Equal(MirrorSettings.DefaultTouchInjection, new MirrorSettings().TouchInjection);
+    }
+
+    [Fact]
+    public void Normalize_KeepsKnownTouchInjection()
+    {
+        var settings = new MirrorSettings { TouchInjection = " UHID " };
+
+        settings.Normalize();
+
+        Assert.Equal("uhid", settings.TouchInjection);
+    }
+
+    [Fact]
+    public void Normalize_FallsBackToSdkForUnknownTouchInjection()
+    {
+        var settings = new MirrorSettings { TouchInjection = "hid" };
+
+        settings.Normalize();
+
+        Assert.Equal(MirrorSettings.DefaultTouchInjection, settings.TouchInjection);
+        Assert.Equal("sdk", settings.TouchInjection);
+    }
+
+    [Fact]
+    public void Clone_CopiesTouchInjection()
+    {
+        var original = new MirrorSettings { TouchInjection = "uhid" };
+        var clone = original.Clone();
+
+        Assert.Equal("uhid", clone.TouchInjection);
+
+        clone.TouchInjection = "sdk";
+        Assert.Equal("uhid", original.TouchInjection);
+        Assert.Equal("sdk", clone.TouchInjection);
+    }
+
+    [Fact]
     public void Resolve_UsesPersistedSettingsByDefault()
     {
         var settings = new AppSettings();
@@ -388,6 +429,49 @@ public sealed class MirrorOptionsTests
         var current = EffectiveMirrorOptions.Resolve(AppOptions.Parse(["--serial", "ABC"]), new AppSettings());
 
         Assert.Equal(SettingsApplyPlan.Reconnect, EffectiveMirrorOptions.PlanFor(current, current with { Control = false }));
+    }
+
+    [Fact]
+    public void Parse_TouchInjection_IsCaseInsensitive()
+    {
+        Assert.Null(AppOptions.Parse([]).TouchInjection);
+        Assert.Equal("sdk", AppOptions.Parse(["--inject", "SDK"]).TouchInjection);
+        Assert.Equal("uhid", AppOptions.Parse(["--inject", " UHID "]).TouchInjection);
+    }
+
+    [Fact]
+    public void Parse_UnknownTouchInjection_IsTreatedAsUnspecified()
+    {
+        Assert.Null(AppOptions.Parse(["--inject", "hid"]).TouchInjection);
+        Assert.Null(AppOptions.Parse(["--inject"]).TouchInjection);
+    }
+
+    [Fact]
+    public void Resolve_TouchInjectionComesFromSettingsAndFlag()
+    {
+        var settings = new AppSettings();
+        settings.Mirror.TouchInjection = "uhid";
+
+        var fromSettings = EffectiveMirrorOptions.Resolve(AppOptions.Parse([]), settings);
+        Assert.Equal("uhid", fromSettings.TouchInjection);
+
+        var overridden = EffectiveMirrorOptions.Resolve(
+            AppOptions.Parse(["--inject", "SDK"]),
+            settings);
+        Assert.Equal("sdk", overridden.TouchInjection);
+    }
+
+    [Fact]
+    public void Resolve_InvalidTouchInjectionFlag_KeepsSettingsValue()
+    {
+        var settings = new AppSettings();
+        settings.Mirror.TouchInjection = "uhid";
+
+        var effective = EffectiveMirrorOptions.Resolve(
+            AppOptions.Parse(["--inject", "not-a-mode"]),
+            settings);
+
+        Assert.Equal("uhid", effective.TouchInjection);
     }
 
     [Fact]

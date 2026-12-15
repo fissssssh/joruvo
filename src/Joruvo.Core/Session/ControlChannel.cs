@@ -216,6 +216,29 @@ public sealed class ControlChannel : IAsyncDisposable
         Send(ControlMessageWriter.SetClipboard(sequence, paste, text));
     }
 
+    /// <summary>Create a virtual UHID device on the device. Never dropped.</summary>
+    public void UhidCreate(
+        ushort id,
+        ushort vendorId,
+        ushort productId,
+        string name,
+        ReadOnlySpan<byte> descriptor)
+    {
+        Send(ControlMessageWriter.UhidCreate(id, vendorId, productId, name, descriptor), droppable: false);
+    }
+
+    /// <summary>Send one UHID input report. Never dropped.</summary>
+    public void UhidInput(ushort id, ReadOnlySpan<byte> data)
+    {
+        Send(ControlMessageWriter.UhidInput(id, data), droppable: false);
+    }
+
+    /// <summary>Destroy a virtual UHID device. Never dropped.</summary>
+    public void UhidDestroy(ushort id)
+    {
+        Send(ControlMessageWriter.UhidDestroy(id), droppable: false);
+    }
+
     /// <summary>Send a control message that carries no payload (panel/navigation commands).</summary>
     public void Command(ControlMessageType type)
     {
