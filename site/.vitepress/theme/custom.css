@@ -1,17 +1,26 @@
 /* Joruvo site theme: Fluent Night surfaces with the app's signal-cyan accent. */
 
 :root {
-  --vp-c-brand-1: #5cc8ff;
-  --vp-c-brand-2: #3fa9e0;
-  --vp-c-brand-3: #2e8fc4;
-  --vp-c-brand-soft: rgba(92, 200, 255, 0.14);
+  /* Light theme: text links need a darker cyan to keep contrast on white.
+     The signal fill used by buttons stays #5cc8ff with dark ink on top. */
+  --vp-c-brand-1: #0a6a96;
+  --vp-c-brand-2: #0b7ca9;
+  --vp-c-brand-3: #5cc8ff;
+  --vp-c-brand-soft: rgba(10, 106, 150, 0.1);
+
+  --vp-button-brand-bg: #5cc8ff;
+  --vp-button-brand-text: #04202c;
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-hover-bg: #87ddff;
+  --vp-button-brand-hover-text: #04202c;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-active-bg: #4bbcf5;
+  --vp-button-brand-active-text: #04202c;
+  --vp-button-brand-active-border: transparent;
 
   --vp-font-family-base: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
     'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --vp-font-family-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
-
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, #5cc8ff 20%, #9f7bff 80%);
 }
 
 .dark {
@@ -22,26 +31,21 @@
   --vp-c-border: #232c38;
   --vp-c-divider: #1d2530;
   --vp-c-gutter: #0b0e12;
-}
 
-/* Hero mark: keep the SVG crisp and give it a soft accent glow. */
-.VPHero .image-bg {
-  background: radial-gradient(circle at 50% 50%, rgba(92, 200, 255, 0.22), transparent 70%);
-}
+  --vp-c-brand-1: #5cc8ff;
+  --vp-c-brand-2: #8cdbff;
+  --vp-c-brand-3: #5cc8ff;
+  --vp-c-brand-soft: rgba(92, 200, 255, 0.14);
 
-.VPHero .image-src {
-  max-width: 168px;
-  max-height: 168px;
-  filter: drop-shadow(0 12px 32px rgba(92, 200, 255, 0.18));
-}
-
-/* The Chinese headline is long; keep it on two balanced lines instead of
-   letting a single character drop to a third line. */
-@media (min-width: 960px) {
-  .VPHero .text {
-    font-size: 44px;
-    line-height: 52px;
-  }
+  --vp-button-brand-bg: #5cc8ff;
+  --vp-button-brand-text: #04202c;
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-hover-bg: #87ddff;
+  --vp-button-brand-hover-text: #04202c;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-active-bg: #4bbcf5;
+  --vp-button-brand-active-text: #04202c;
+  --vp-button-brand-active-border: transparent;
 }
 
 /* The mark's dashed axis disappears at 24 px; give the nav logo a little room. */
@@ -50,26 +54,98 @@
   width: 28px;
 }
 
-/* Section headings used on the landing page. */
+/* ---------------------------------------------------------------------------
+   Landing page tokens. Sections alternate between the page and a slightly
+   lifted surface, mirroring the app's Fluent Night layering. The product
+   illustrations always stay in the app's dark theme.
+   --------------------------------------------------------------------------- */
+.jv-home {
+  --jv-page: #ffffff;
+  --jv-surface: #f4f7fa;
+  --jv-surface-2: #eaf1f6;
+  --jv-ink: #14212c;
+  --jv-ink-2: #45586a;
+  --jv-ink-3: #566b7d;
+  --jv-line: #dfe7ee;
+  --jv-line-2: #c3d0dc;
+  --jv-accent: #0a6a96;
+  --jv-accent-soft: rgba(10, 106, 150, 0.09);
+  --jv-control-line: #74889c;
+  --jv-signal-edge: #2a8fb7;
+  --jv-glow: rgba(92, 200, 255, 0.2);
+  --jv-grid: rgba(17, 62, 88, 0.055);
+  --jv-focus: #0a6a96;
+}
+
+.dark .jv-home {
+  --jv-page: #0b0e12;
+  --jv-surface: #11161d;
+  --jv-surface-2: #171e27;
+  --jv-ink: #e8eff6;
+  --jv-ink-2: #a9b7c6;
+  --jv-ink-3: #8495a7;
+  --jv-line: #232c38;
+  --jv-line-2: #364555;
+  --jv-accent: #5cc8ff;
+  --jv-accent-soft: rgba(92, 200, 255, 0.12);
+  --jv-control-line: #5b6f83;
+  --jv-signal-edge: #2a8fb7;
+  --jv-glow: rgba(92, 200, 255, 0.2);
+  --jv-grid: rgba(124, 186, 224, 0.07);
+  --jv-focus: #7bd7ff;
+}
+
+/* The custom page owns its spacing; VitePress normally leaves a gap below
+   the home content for the default hero. */
+.Layout.joruvo-home .VPHome {
+  margin-bottom: 0;
+}
+
+.Layout.joruvo-home .VPContent {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Visible keyboard focus for every landing-page link, including links that
+   sit on the always-dark call-to-action panel. */
+.jv-home a:focus-visible,
+.jv-home button:focus-visible {
+  outline: 2px solid var(--jv-focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jv-home *,
+  .jv-home *::before,
+  .jv-home *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Documentation pages. */
+
+/* Section headings used on documentation pages. */
 .vp-doc h2 {
   border-top: 1px solid var(--vp-c-divider);
   padding-top: 28px;
   margin-top: 48px;
 }
 
-/* Feature cards: slightly stronger surface than the default. */
-.VPFeature {
-  background: var(--vp-c-bg-alt);
-  border: 1px solid var(--vp-c-border);
-}
-
-/* Code blocks on the landing page read better a little narrower. */
+/* Code blocks keep their rounded corners from the default theme. */
 .vp-doc div[class*='language-'] {
   border-radius: 10px;
 }
 
-/* Tables in the docs are wide; keep them scrollable rather than squeezed. */
+/* Tables in the docs are wide. Let each table scroll inside its own box
+   instead of widening the page on mobile (the block layout is what makes
+   overflow-x work on a table element). */
 .vp-doc table {
-  display: table;
+  display: block;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
 }

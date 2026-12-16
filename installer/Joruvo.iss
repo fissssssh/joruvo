@@ -1,4 +1,4 @@
-﻿; Joruvo installer (Inno Setup 6+).
+; Joruvo installer (Inno Setup 6+).
 ; Build the portable folder first:  powershell -File ..\publish.ps1 -NoZip
 ; Then compile this file:           iscc Joruvo.iss
 ; The result is dist\installer\Joruvo-<version>-setup.exe
@@ -6,7 +6,7 @@
 
 #define AppName "Joruvo"
 #ifndef AppVersion
-  #define AppVersion "0.7.4"
+  #define AppVersion "0.7.5"
 #endif
 #define AppPublisher "Joruvo"
 #define AppExeName "Joruvo.exe"
