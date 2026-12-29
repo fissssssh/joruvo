@@ -120,6 +120,10 @@ public sealed class MirrorSettings
     /// </summary>
     public bool ShowKeymapOverlay { get; set; } = true;
 
+    public int KeymapTransparencyPercent { get; set; } = 30;
+
+    internal double KeymapOpacity => 1 - KeymapTransparencyPercent / 100d;
+
     public MirrorSettings Clone()
     {
         return new MirrorSettings
@@ -153,6 +157,7 @@ public sealed class MirrorSettings
             KeymapProfile = KeymapProfile,
             ShowKeymapHud = ShowKeymapHud,
             ShowKeymapOverlay = ShowKeymapOverlay,
+            KeymapTransparencyPercent = KeymapTransparencyPercent,
         };
     }
 
@@ -182,6 +187,7 @@ public sealed class MirrorSettings
         AudioSource = NormalizeChoice(AudioSource, AudioSources, DefaultAudioSource);
         AudioBitRate = Math.Clamp(AudioBitRate, 16_000, 512_000);
         AudioBufferMs = Math.Clamp(AudioBufferMs, 40, 500);
+        KeymapTransparencyPercent = Math.Clamp(KeymapTransparencyPercent, 0, 100);
         VolumePercent = Math.Clamp(VolumePercent, 0, 100);
         Renderer = NormalizeChoice(Renderer, Renderers, DefaultRenderer);
         TouchInjection = NormalizeChoice(TouchInjection, TouchInjections, DefaultTouchInjection);

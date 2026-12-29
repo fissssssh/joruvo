@@ -75,7 +75,7 @@ public partial class SettingsWindow : Window
         foreach (var box in new[]
                  {
                      MaxSizeBox, MaxFpsBox, BitrateBox, AudioCodecBox, AudioSourceBox,
-                     AudioBitrateBox, AudioBufferBox, VolumeBox, TunnelBox, DecodeBox, RendererBox,
+                     AudioBitrateBox, AudioBufferBox, VolumeBox, KeymapTransparencyBox, TunnelBox, DecodeBox, RendererBox,
                      TouchInjectionBox,
                  })
         {
@@ -235,6 +235,12 @@ public partial class SettingsWindow : Window
         AddOption(AudioBitrateBox, 256_000, "256 kbps");
         AddOption(AudioBitrateBox, 320_000, "320 kbps");
 
+        KeymapTransparencyBox.Items.Clear();
+        for (var percent = 0; percent <= 100; percent += 10)
+        {
+            AddOption(KeymapTransparencyBox, percent, $"{percent}%");
+        }
+
         VolumeBox.Items.Clear();
         for (var volume = 0; volume <= 100; volume += 10)
         {
@@ -311,6 +317,7 @@ public partial class SettingsWindow : Window
             KeymapToggle.IsChecked = settings.KeymapEnabled;
             KeymapHudToggle.IsChecked = settings.ShowKeymapHud;
             KeymapOverlayToggle.IsChecked = settings.ShowKeymapOverlay;
+            SelectOption(KeymapTransparencyBox, settings.KeymapTransparencyPercent, $"{settings.KeymapTransparencyPercent}%");
             KeymapDirectoryBox.Text = settings.KeymapDirectory ?? string.Empty;
             RefreshKeymapProfiles(settings.KeymapProfile);
             FullscreenToggle.IsChecked = settings.StartFullscreen;
@@ -368,6 +375,7 @@ public partial class SettingsWindow : Window
             KeymapProfile = SelectedKeymapProfile(),
             ShowKeymapHud = KeymapHudToggle.IsChecked == true,
             ShowKeymapOverlay = KeymapOverlayToggle.IsChecked == true,
+            KeymapTransparencyPercent = GetValue(KeymapTransparencyBox, 30),
             TunnelForward = GetValue(TunnelBox, false),
             SoftwareDecode = GetValue(DecodeBox, false),
             Renderer = GetValue(RendererBox, MirrorSettings.DefaultRenderer),
@@ -637,6 +645,7 @@ public partial class SettingsWindow : Window
         SetRowEnabled(KeymapProfileRow, keymap);
         SetRowEnabled(KeymapHudRow, keymap);
         SetRowEnabled(KeymapOverlayRow, keymap);
+        SetRowEnabled(KeymapTransparencyRow, keymap && KeymapOverlayToggle.IsChecked == true);
         SetRowEnabled(KeymapDirectoryRow, keymap);
     }
 

@@ -842,6 +842,21 @@
                                           Unchecked="OnKeymapChanged" />
                             </Grid>
 
+                            <Grid x:Name="KeymapTransparencyRow" Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="键位按钮透明度" Style="{StaticResource RowLabel}" />
+                                    <TextBlock Text="数值越高，键帽、摇杆和滑动路径越淡。100% 时完全隐藏，按键仍然有效。"
+                                               Style="{StaticResource RowHelp}" />
+                                </StackPanel>
+                                <ComboBox x:Name="KeymapTransparencyBox" Grid.Column="1"
+                                          AutomationProperties.Name="键位按钮透明度"
+                                          Style="{StaticResource DarkComboBox}" VerticalAlignment="Center" />
+                            </Grid>
+
                             <Grid x:Name="KeymapDirectoryRow" Margin="0,16,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />

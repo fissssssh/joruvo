@@ -203,7 +203,31 @@ internal sealed class SwapChainHud : IDisposable
         }
 
         EnsureLayouts(snapshot);
-        DrawOverlay(deviceContext, videoViewport);
+        if (_overlayLayouts.Count > 0 && snapshot.OverlayOpacity > 0)
+        {
+            if (snapshot.OverlayOpacity >= 1f)
+            {
+                DrawOverlay(deviceContext, videoViewport);
+            }
+            else
+            {
+                var layer = new LayerParameters1
+                {
+                    ContentBounds = new RawRectF(0, 0, width, height),
+                    MaskTransform = Matrix3x2.Identity,
+                    Opacity = snapshot.OverlayOpacity,
+                };
+                deviceContext.PushLayer(ref layer, null);
+                try
+                {
+                    DrawOverlay(deviceContext, videoViewport);
+                }
+                finally
+                {
+                    deviceContext.PopLayer();
+                }
+            }
+        }
 
         if (!snapshot.Visible)
         {
