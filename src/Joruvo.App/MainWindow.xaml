@@ -550,8 +550,8 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Style="{StaticResource HelpKey}" Grid.Row="0" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+T" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="切换右侧工具栏；全屏时也可移到顶部呼出" Style="{StaticResource HelpAction}" />
+                                <Border Style="{StaticResource HelpKey}" Grid.Row="0" Margin="0,0,0,7"><TextBlock Text="设备工具栏" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="窗口右侧常驻；全屏时将鼠标移到屏幕顶部呼出" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="1" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+E" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="在投屏画面上编辑键位（拖动 / 缩放 / 右键菜单）" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="2" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+V" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
@@ -609,7 +609,7 @@
         </Grid>
 
         <!-- Device toolbar. A Popup has its own HWND, so it can be shown above the HwndHost video
-             surface. Auto-hides when the pointer leaves; Ctrl+Shift+T toggles it. -->
+             surface. Auto-hides when the pointer leaves. -->
         <Popup x:Name="ControlBar"
                Placement="Relative"
                StaysOpen="True"

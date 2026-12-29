@@ -41,16 +41,6 @@ public sealed class ControlBarEventFilterTests
         });
     }
 
-    [Fact]
-    public void DeviceBar_DefaultsToVisibleAndRemembersHiddenPreference()
-    {
-        var settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{}")!;
-        Assert.True(settings.ShowDeviceBar);
-        settings.ShowDeviceBar = false;
-        var json = System.Text.Json.JsonSerializer.Serialize(settings);
-        Assert.False(System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!.ShowDeviceBar);
-    }
-
     private static void RunOnSta(Action action)
     {
         Exception? failure = null;

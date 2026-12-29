@@ -15,8 +15,6 @@ public sealed class AppSettings
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public bool ShowDeviceBar { get; set; } = true;
-
     public string? AdbPath { get; set; }
 
     public string? LastWirelessAddress { get; set; }

@@ -52,7 +52,7 @@ public partial class MainWindow : Window
     /// removed, and "right-button look" is no longer part of the app-level input fallback.
     /// </summary>
     private const string ShortcutHint =
-        "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+T 工具栏 · Ctrl+Shift+V 发送文本";
+        "F1 帮助 · F2 日志 · F3 设置 · F11 全屏 · Ctrl+Shift+E 键位编辑 · Ctrl+Shift+V 发送文本";
 
     // Two glyphs for the single display-power toggle; the button shows the current state and its
     // tooltip names the next action.
@@ -795,7 +795,7 @@ public partial class MainWindow : Window
         UpdateDisplayToggle();
         UpdateDeviceDock();
         AppendLog("input: attached");
-        ShowToast("键鼠控制已启用 · F1 查看快捷键 · Ctrl+Shift+T 工具栏", 4);
+        ShowToast("键鼠控制已启用 · F1 查看快捷键", 4);
     }
 
     private async Task ConfirmUhidDeviceAsync(ControlChannel control, int attachGeneration)
@@ -1055,11 +1055,6 @@ public partial class MainWindow : Window
                 OpenSendTextDialog();
                 e.Handled = true;
             }
-            else if (control && shift && key == Key.T)
-            {
-                ToggleControlBar();
-                e.Handled = true;
-            }
             else if (control && shift && key == Key.E)
             {
                 ToggleKeymapEditMode();
@@ -1241,7 +1236,7 @@ public partial class MainWindow : Window
             return true;
         }
 
-        if (control && shift && (key == Key.V || key == Key.T || key == Key.E))
+        if (control && shift && (key == Key.V || key == Key.E))
         {
             return true;
         }
@@ -1446,35 +1441,18 @@ public partial class MainWindow : Window
         };
     }
 
-    private void UpdateDeviceDock(bool preserveVideoSize = false)
+    private void UpdateDeviceDock()
     {
         HideControlBar();
         MorePopup.IsOpen = false;
         var previous = DockWidth;
-        DeviceDock.Visibility = !_isFullscreen && _input.IsActive && _settings.ShowDeviceBar
+        DeviceDock.Visibility = !_isFullscreen && _input.IsActive
             ? Visibility.Visible : Visibility.Collapsed;
         LayoutDeviceButtons();
-        if (_isFullscreen || previous == DockWidth)
+        if (!_isFullscreen && previous != DockWidth)
         {
-            return;
+            ScheduleWindowFit();
         }
-
-        if (preserveVideoSize && !_fitToWorkArea && RootGrid.ActualHeight > 0)
-        {
-            var frame = WindowGeometry.GetFrame(this);
-            var available = WindowGeometry.GetWorkArea(this).Width - frame.Width - DockWidth;
-            var scale = Math.Min(1, Math.Max(1, available) / Math.Max(1, RootGrid.ActualWidth));
-            WindowGeometry.SetClientSize(this, RootGrid.ActualWidth * scale + DockWidth,
-                RootGrid.ActualHeight * scale);
-            return;
-        }
-
-        if (preserveVideoSize && _fitToWorkArea && !_preFitBounds.IsEmpty)
-        {
-            _preFitBounds.Width = Math.Max(MinWidth, _preFitBounds.Width + DockWidth - previous);
-        }
-
-        ScheduleWindowFit();
     }
 
     private void LayoutDeviceButtons()
@@ -1549,30 +1527,6 @@ public partial class MainWindow : Window
         if (CanInjectInput)
         {
             MorePopup.IsOpen = true;
-        }
-    }
-
-    private void ToggleControlBar()
-    {
-        if (!_isFullscreen)
-        {
-            _settings.ShowDeviceBar = !_settings.ShowDeviceBar;
-            UpdateDeviceDock(preserveVideoSize: true);
-            if (!_settings.Save())
-            {
-                ShowToast("工具栏偏好保存失败，请检查设置目录写入权限", 4);
-            }
-
-            return;
-        }
-
-        if (_controlBarVisible)
-        {
-            HideControlBar();
-        }
-        else
-        {
-            ShowControlBar();
         }
     }
 
