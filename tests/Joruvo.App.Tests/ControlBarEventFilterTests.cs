@@ -27,6 +27,20 @@ public sealed class ControlBarEventFilterTests
         });
     }
 
+    [Fact]
+    public void DockItemCount_ReservesMoreButtonAndAvoidsTrailingDividers()
+    {
+        RunOnSta(() =>
+        {
+            System.Windows.FrameworkElement[] items =
+                [new Button(), new Button(), new Border(), new Button(), new Button()];
+            Assert.Equal(0, MainWindow.DockItemCount(items, 79));
+            Assert.Equal(1, MainWindow.DockItemCount(items, 80));
+            Assert.Equal(2, MainWindow.DockItemCount(items, 172));
+            Assert.Equal(5, MainWindow.DockItemCount(items, 173));
+        });
+    }
+
     private static void RunOnSta(Action action)
     {
         Exception? failure = null;
