@@ -90,7 +90,21 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="RootGrid" Background="#FF05080C">
+    <DockPanel>
+        <StackPanel x:Name="DeviceDock" DockPanel.Dock="Right" Width="40"
+                    Background="#FF0A0F16" Visibility="Collapsed">
+            <StackPanel x:Name="DockButtons" />
+            <Button x:Name="MoreButton" Style="{StaticResource RailButton}" Margin="0"
+                    ToolTip="更多设备操作" AutomationProperties.Name="更多设备操作"
+                    Click="OnMoreClick" Content="•••" />
+            <Popup x:Name="MorePopup" PlacementTarget="{Binding ElementName=MoreButton}"
+                   Placement="Left" StaysOpen="False" AllowsTransparency="True">
+                <Border x:Name="MoreCard" Background="#FF0A0F16" Padding="6" CornerRadius="8">
+                    <WrapPanel x:Name="MoreButtons" MaxWidth="160" />
+                </Border>
+            </Popup>
+        </StackPanel>
+        <Grid x:Name="RootGrid" Background="#FF05080C">
         <Image x:Name="VideoImage"
                Stretch="Uniform"
                RenderOptions.BitmapScalingMode="HighQuality"
@@ -537,7 +551,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="0" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+T" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="设备工具栏；全屏时鼠标移到顶部也会出现" Style="{StaticResource HelpAction}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="切换右侧工具栏；全屏时也可移到顶部呼出" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="1" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+E" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="在投屏画面上编辑键位（拖动 / 缩放 / 右键菜单）" Style="{StaticResource HelpAction}" />
                                 <Border Style="{StaticResource HelpKey}" Grid.Row="2" Margin="0,0,0,7"><TextBlock Text="Ctrl+Shift+V" Style="{StaticResource HelpKeyText}" FontSize="9" /></Border>
@@ -661,5 +675,6 @@
                 </WrapPanel>
             </Border>
         </Popup>
-    </Grid>
+        </Grid>
+    </DockPanel>
 </Window>

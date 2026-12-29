@@ -114,7 +114,9 @@ public partial class MainWindow : Window
     private static readonly Brush HudScrimBrush = CreateHudScrimBrush();
 
     // Input/toolbar state (M4).
+    private readonly FrameworkElement[] _deviceItems;
     private bool _controlBarVisible;
+    private double DockWidth => DeviceDock.Visibility == Visibility.Visible ? DeviceDock.Width : 0;
     private bool _displayOff;
     private DispatcherTimer? _controlBarHideTimer;
     private bool _clipboardListenerRegistered;
@@ -142,7 +144,7 @@ public partial class MainWindow : Window
         string? Mode,
         IReadOnlyList<HudMetric> Metrics);
 
-    // Aspect-fitting state: the mirror window client area always matches the video aspect.
+    // Aspect fitting applies to the video surface, excluding the dock.
     private (int Width, int Height) _videoPixelSize;
     private double _videoAspect;
     private bool? _lastLandscape;
@@ -195,6 +197,15 @@ public partial class MainWindow : Window
         KeymapEditLayer.DialogOwner = this;
         KeymapEditLayer.DialogOpening += (_, _) => BeginKeymapEditDialog();
         KeymapEditLayer.DialogClosed += (_, _) => EndKeymapEditDialog();
+        _deviceItems = ControlBarRail.Children.Cast<FrameworkElement>().ToArray();
+        DeviceDock.SizeChanged += (_, _) => LayoutDeviceButtons();
+        RootGrid.SizeChanged += (_, _) =>
+        {
+            UpdateInputSurface();
+            UpdateHudLayout();
+            UpdateKeymapEditorLayout();
+            RefreshKeymapOverlayVisuals();
+        };
         ControlBar.PlacementTarget = this;
         ControlBar.Placement = PlacementMode.Relative;
 
@@ -782,6 +793,7 @@ public partial class MainWindow : Window
         }
 
         UpdateDisplayToggle();
+        UpdateDeviceDock();
         AppendLog("input: attached");
         ShowToast("键鼠控制已启用 · F1 查看快捷键 · Ctrl+Shift+T 工具栏", 4);
     }
@@ -856,7 +868,7 @@ public partial class MainWindow : Window
         }
 
         _input.Detach();
-        HideControlBar();
+        UpdateDeviceDock();
         AppendLog("input: detached");
     }
 
@@ -981,10 +993,6 @@ public partial class MainWindow : Window
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
-        UpdateInputSurface();
-        UpdateHudLayout();
-        UpdateKeymapEditorLayout();
-        RefreshKeymapOverlayVisuals();
         if (_controlBarVisible)
         {
             PositionControlBar();
@@ -1438,8 +1446,126 @@ public partial class MainWindow : Window
         };
     }
 
+    private void UpdateDeviceDock(bool preserveVideoSize = false)
+    {
+        HideControlBar();
+        MorePopup.IsOpen = false;
+        var previous = DockWidth;
+        DeviceDock.Visibility = !_isFullscreen && _input.IsActive && _settings.ShowDeviceBar
+            ? Visibility.Visible : Visibility.Collapsed;
+        LayoutDeviceButtons();
+        if (_isFullscreen || previous == DockWidth)
+        {
+            return;
+        }
+
+        if (preserveVideoSize && !_fitToWorkArea && RootGrid.ActualHeight > 0)
+        {
+            var frame = WindowGeometry.GetFrame(this);
+            var available = WindowGeometry.GetWorkArea(this).Width - frame.Width - DockWidth;
+            var scale = Math.Min(1, Math.Max(1, available) / Math.Max(1, RootGrid.ActualWidth));
+            WindowGeometry.SetClientSize(this, RootGrid.ActualWidth * scale + DockWidth,
+                RootGrid.ActualHeight * scale);
+            return;
+        }
+
+        if (preserveVideoSize && _fitToWorkArea && !_preFitBounds.IsEmpty)
+        {
+            _preFitBounds.Width = Math.Max(MinWidth, _preFitBounds.Width + DockWidth - previous);
+        }
+
+        ScheduleWindowFit();
+    }
+
+    private void LayoutDeviceButtons()
+    {
+        // Move the same controls between hosts so display state and accessibility stay in sync.
+        var docked = DockWidth > 0;
+        var count = docked ? DockItemCount(_deviceItems, DeviceDock.ActualHeight) : 0;
+        if (docked ? DockButtons.Children.Count == count && ControlBarRail.Children.Count == 0
+                   : ControlBarRail.Children.Count == _deviceItems.Length)
+        {
+            return;
+        }
+
+        MorePopup.IsOpen = false;
+        ControlBarRail.Children.Clear();
+        DockButtons.Children.Clear();
+        MoreButtons.Children.Clear();
+        for (var i = 0; i < _deviceItems.Length; i++)
+        {
+            var item = _deviceItems[i];
+            if (item is Border)
+            {
+                item.Width = docked ? 22 : 1;
+                item.Height = docked ? 1 : 22;
+                item.Margin = docked ? new Thickness(0, 6, 0, 6) : new Thickness(6, 0, 6, 0);
+            }
+            else
+            {
+                item.Margin = docked ? new Thickness(0) : new Thickness(2, 0, 2, 0);
+            }
+
+            if (!docked)
+            {
+                ControlBarRail.Children.Add(item);
+            }
+            else if (i < count)
+            {
+                DockButtons.Children.Add(item);
+            }
+            else if (item is Button)
+            {
+                MoreButtons.Children.Add(item);
+            }
+        }
+
+        MoreButton.Visibility = MoreButtons.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal static int DockItemCount(FrameworkElement[] items, double height)
+    {
+        var used = 0;
+        var count = 0;
+        for (var i = 0; i < items.Length; i++)
+        {
+            used += items[i] is Border ? 13 : 40;
+            if (used > height)
+            {
+                return count;
+            }
+
+            if (items[i] is Button && used + 40 <= height)
+            {
+                count = i + 1;
+            }
+        }
+
+        return items.Length;
+    }
+
+    private void OnMoreClick(object sender, RoutedEventArgs e)
+    {
+        if (CanInjectInput)
+        {
+            MorePopup.IsOpen = true;
+        }
+    }
+
     private void ToggleControlBar()
     {
+        if (!_isFullscreen)
+        {
+            _settings.ShowDeviceBar = !_settings.ShowDeviceBar;
+            UpdateDeviceDock(preserveVideoSize: true);
+            if (!_settings.Save())
+            {
+                ShowToast("工具栏偏好保存失败，请检查设置目录写入权限", 4);
+            }
+
+            return;
+        }
+
         if (_controlBarVisible)
         {
             HideControlBar();
@@ -1452,7 +1578,7 @@ public partial class MainWindow : Window
 
     private void ShowControlBar()
     {
-        if (!_input.IsActive || _controlBarVisible || RootGrid.ActualWidth <= 0)
+        if (!_isFullscreen || !_input.IsActive || _controlBarVisible || RootGrid.ActualWidth <= 0)
         {
             return;
         }
@@ -1478,7 +1604,7 @@ public partial class MainWindow : Window
         ControlBarCard.UpdateLayout();
         var width = ControlBarCard.ActualWidth;
         ControlBar.HorizontalOffset = Math.Max(8, (RootGrid.ActualWidth - width) / 2);
-        ControlBar.VerticalOffset = _isFullscreen ? 10 : 36;
+        ControlBar.VerticalOffset = 10;
     }
 
     private void HideControlBar()
@@ -1494,12 +1620,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// True when a preview mouse event came from the toolbar Popup. Its content is logically
+    /// True when a preview mouse event came from the dock or a toolbar popup. Its content is logically
     /// parented to the window, so those events would otherwise be injected into the device before
     /// the button can handle them.
     /// </summary>
     private bool IsControlBarEvent(object? source) =>
-        ControlBarCard is not null && ControlBarEventFilter.IsWithin(ControlBarCard, source);
+        ControlBarEventFilter.IsWithin(ControlBarCard, source) ||
+        ControlBarEventFilter.IsWithin(DeviceDock, source) ||
+        ControlBarEventFilter.IsWithin(MoreCard, source);
 
     private void StartControlBarHideTimer(double seconds)
     {
@@ -1536,7 +1664,8 @@ public partial class MainWindow : Window
 
     private void OnControlBarClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string action })
+        MorePopup.IsOpen = false;
+        if (!CanInjectInput || sender is not Button { Tag: string action })
         {
             return;
         }
@@ -1725,7 +1854,7 @@ public partial class MainWindow : Window
         var work = WindowGeometry.GetWorkArea(this);
         var frame = WindowGeometry.GetFrame(this);
         const double margin = 16;
-        var maxWidth = Math.Max(120, work.Width - frame.Width - margin * 2);
+        var maxWidth = Math.Max(120, work.Width - frame.Width - DockWidth - margin * 2);
         var maxHeight = Math.Max(80, work.Height - frame.Height - margin * 2);
 
         var viewport = VideoViewport.FitToBox(
@@ -1740,7 +1869,7 @@ public partial class MainWindow : Window
         _applyingWindowGeometry = true;
         try
         {
-            WindowGeometry.SetClientSize(this, viewport.Width, viewport.Height);
+            WindowGeometry.SetClientSize(this, viewport.Width + DockWidth, viewport.Height);
             _fitToWorkArea = fitWorkArea;
             _fitAfterRestore = false;
         }
@@ -1937,7 +2066,8 @@ public partial class MainWindow : Window
             !_handlingStateChange)
         {
             _fitToWorkArea = false;
-            if (WindowGeometry.ConstrainAspect(hwnd, wParam.ToInt32(), lParam, _videoAspect))
+            if (WindowGeometry.ConstrainAspect(hwnd, wParam.ToInt32(), lParam, _videoAspect,
+                    (int)Math.Round(DockWidth * VisualTreeHelper.GetDpi(this).DpiScaleX)))
             {
                 handled = true;
             }
@@ -3693,6 +3823,7 @@ public partial class MainWindow : Window
             WindowGeometry.SetWindowPixelBounds(this, monitor);
             Topmost = true;
             _isFullscreen = true;
+            UpdateDeviceDock();
             _fitToWorkArea = false;
             AppendLog($"fullscreen: {monitor.Width}x{monitor.Height} at {monitor.Left},{monitor.Top}");
         }
@@ -3716,6 +3847,7 @@ public partial class MainWindow : Window
         ResizeMode = _savedResizeMode;
         WindowState = WindowState.Normal;
         RestoreBoundsCore(_savedWindowBounds);
+        UpdateDeviceDock();
         if (_videoAspect > 0)
         {
             ScheduleWindowFit();

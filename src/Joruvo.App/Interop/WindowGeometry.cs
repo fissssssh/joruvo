@@ -89,10 +89,10 @@ internal static class WindowGeometry
     }
 
     /// <summary>
-    /// Adjusts a WM_SIZING rectangle so the client area keeps <paramref name="aspect"/>.
+    /// Adjusts a WM_SIZING rectangle so the video area keeps <paramref name="aspect"/>.
     /// Returns true when the native rectangle was modified.
     /// </summary>
-    public static bool ConstrainAspect(IntPtr hwnd, int edge, IntPtr lParam, double aspect)
+    public static bool ConstrainAspect(IntPtr hwnd, int edge, IntPtr lParam, double aspect, int dockPixels)
     {
         if (edge is < WmszLeft or > WmszBottomRight ||
             lParam == IntPtr.Zero ||
@@ -108,7 +108,7 @@ internal static class WindowGeometry
             return false;
         }
 
-        var frameWidth = (currentWindow.Right - currentWindow.Left) - currentClient.Right;
+        var frameWidth = (currentWindow.Right - currentWindow.Left) - currentClient.Right + dockPixels;
         var frameHeight = (currentWindow.Bottom - currentWindow.Top) - currentClient.Bottom;
         var currentClientWidth = currentWindow.Right - currentWindow.Left - frameWidth;
         var currentClientHeight = currentWindow.Bottom - currentWindow.Top - frameHeight;
