@@ -2476,6 +2476,7 @@ public partial class MainWindow : Window
             Visible: _hudVisible && !_keymapEditing,
             DpiScale: VisualTreeHelper.GetDpi(this).DpiScaleX,
             Overlay: BuildHudOverlay(),
+            OverlayOpacity: (float)_settings.Mirror.KeymapOpacity,
             Metrics: hud.Metrics,
             Mode: hud.Mode));
     }
@@ -2652,6 +2653,7 @@ public partial class MainWindow : Window
                 new Rect(left, top, drawWidth, drawHeight));
         }
 
+        KeymapOverlayCanvas.Opacity = _settings.Mirror.KeymapOpacity;
         KeymapOverlayCanvas.Visibility = Visibility.Visible;
     }
 
@@ -3535,6 +3537,7 @@ public partial class MainWindow : Window
         _input.ApplyOptions(updated);
         AppendLog("settings saved" + (applyNow ? " (apply-now)" : string.Empty));
 
+        KeymapOverlayCanvas.Opacity = _settings.Mirror.KeymapOpacity;
         if (updated.ShowKeymapOverlay != _keymapOverlayVisible)
         {
             _keymapOverlayVisible = updated.ShowKeymapOverlay;

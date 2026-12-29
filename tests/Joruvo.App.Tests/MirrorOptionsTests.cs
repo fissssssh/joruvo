@@ -2,6 +2,17 @@ namespace Joruvo.App.Tests;
 
 public sealed class MirrorOptionsTests
 {
+    [Theory]
+    [InlineData(-1, 1.0)]
+    [InlineData(30, 0.7)]
+    [InlineData(101, 0.0)]
+    public void KeymapTransparency_NormalizesAndSurvivesClone(int percent, double opacity)
+    {
+        var settings = new MirrorSettings { KeymapTransparencyPercent = percent };
+        settings.Normalize();
+        Assert.Equal(opacity, settings.Clone().KeymapOpacity, 6);
+    }
+
     [Fact]
     public void Normalize_ClampsInvalidValues()
     {

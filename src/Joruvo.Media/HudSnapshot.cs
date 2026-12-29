@@ -34,7 +34,8 @@ public sealed record HudSnapshot(
     double DpiScale,
     IReadOnlyList<HudOverlayItem>? Overlay = null,
     IReadOnlyList<HudMetric>? Metrics = null,
-    string? Mode = null)
+    string? Mode = null,
+    float OverlayOpacity = 1f)
 {
     public static HudSnapshot Hidden { get; } = new(string.Empty, null, null, false, 1.0);
 }
